@@ -250,7 +250,19 @@ Functionality **25** · Usefulness **20** · Documentation **15** · Creativity 
 | **Dec 10** | Results screen (route graph + Cypher), 5-round game, polish. AI opponent **only if on schedule** | Full 5-round game works end to end |
 | **Dec 11** | README, screenshots, demo video, Devpost submission | Fresh clone + README steps works on another machine |
 
-Current status: **Day 1 done (6 Dec).** 35 tests pass (`npm test`). Next: Day 2.
+Current status: **Day 2 in progress.** Order: types → game.ts → rooms.ts → index.ts (plan approved).
+- [x] Socket.IO contract in `shared/types.ts` (+ `room:leave`, approved). Deps added: express, socket.io, socket.io-client (dev), @types/express (dev).
+  `ws` nested in socket.io-client is pinned to ^8.23.1 via `overrides` in package.json (security advisory).
+- [ ] `server/src/game.ts` (pure logic, injected clock) + `test/scoring.test.ts`, `test/game.test.ts`
+- [ ] `server/src/rooms.ts` (codes, join/leave, host handover, reconnect by token, 60 s grace)
+- [ ] `server/src/index.ts` (`createServer(opts)`, REST, Socket.IO) + `test/race.test.ts` (3 fake players; generous timing margins)
+
+Day 2 decisions: hops = length of final route (undo costs only time). A round ends when all *connected* players finished or time is up.
+Pair mix alternates per round from a random first value. Late joiners watch the current round and play from the next.
+Host passes to the earliest-joined connected player on `room:leave` or after the 60 s grace; a refresh keeps host.
+10 s results pause between rounds, then the next round starts automatically.
+
+Day 1 (done, 6 Dec): 35 tests pass (`npm test`).
 
 What exists, and decisions made on Day 1 that refine the brief above:
 - Repo: github.com/AviPant/neojs (MIT, AviPant). Workspaces `shared` (`@sdr/shared`), `server` (`@sdr/server`), `web` (placeholder).
