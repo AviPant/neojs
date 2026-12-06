@@ -1,0 +1,7 @@
+{
+  "name": "@sdr/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Vite React app (set up on Day 3)"
+}

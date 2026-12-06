@@ -1,0 +1,9 @@
+{
+  "name": "@sdr/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@relate/relate": "^1.5.0"
+  }
+}

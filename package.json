@@ -1,0 +1,33 @@
+{
+  "name": "neojs",
+  "version": "0.1.0",
+  "description": "Six Degrees Race: a multiplayer graph race game built on Relate",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AviPant/neojs.git"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "workspaces": [
+    "shared",
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "data": "tsx scripts/fetch-wikidata.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dev": "echo \"dev: wired up on Day 2-3\"",
+    "start": "echo \"start: wired up on Day 2-3\""
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

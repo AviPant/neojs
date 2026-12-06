@@ -1,0 +1,253 @@
+# Six Degrees Race — project brief for Claude Code
+
+A multiplayer web game for the **Relate by Neo4j Hackathon** (Devpost).
+Players race to connect two famous things (for example *Shah Rukh Khan → Satyajit Ray*)
+by hopping along real relationships in a graph. The graph checks every move and,
+at the end of each round, reveals the shortest possible route.
+
+**Deadline:** Friday 11 Dec 2026, 6:00 PM PST = **Saturday 12 Dec, 7:30 AM IST**.
+Aim to submit on the night of 11 Dec IST.
+
+---
+
+## How to work with me (read first)
+
+- **Plan before code.** For any task bigger than a small fix, show a short plan and wait for my OK.
+- Work in **small steps**. After each step that works, run the tests and suggest a git commit.
+- **Stay inside today's scope** (see the day plan). Note new ideas in `IDEAS.md` instead of building them.
+- **Ask before adding a dependency** that isn't listed under Stack.
+- Never commit secrets. API keys live only in `.env` (which is git-ignored).
+
+---
+
+## Game rules
+
+- A **room** has a 4-character code (e.g. `4F7K`), 1–6 human players, and one host.
+- A **game** is 5 rounds. Each round lasts **90 seconds**.
+- Each round, every player gets the same **start** and **target** entity.
+- **Par** = the length of the shortest path between them. Pick pairs with par **3–5**.
+- A **move** = jump from your current entity to one of its direct neighbours in the graph.
+  The **server validates every move** (the edge must exist). Clients never decide validity.
+- **Undo** goes back one hop. Allowed, but the clock keeps running.
+- Other players see **where** you are and your hop count, **never your planned route**.
+- A round ends when everyone has finished or time runs out.
+- **Scoring per round:**
+  - Finished: 100 points
+  - Matched par: +100
+  - Each hop over par: −20 (the total for the round never goes below 0)
+  - Speed bonus: up to +100, in proportion to time left
+  - Each hint used: −20
+  - Did not finish: 0
+- **Results screen** shows every player's route on one graph, plus the shortest route.
+
+### Optional extra (Day 4, only if the core game works): AI opponent
+A bot player, "Relate Bot", joins a room. Each step it gets **only what a human sees**
+(the current entity and its neighbours), asks an LLM which neighbour is closest to the
+target, and explains why in one line. It must **not** call shortestPath (no cheating).
+It moves every 3–5 seconds so humans can compete. Its reasoning appears in the live feed.
+
+---
+
+## Stack
+
+| Part | Choice |
+|---|---|
+| Language | TypeScript everywhere, Node.js 18+ |
+| Graph DB | **Relate**, npm package `@relate/relate`, embedded in the server |
+| Server | Express (REST) + Socket.IO (real-time) |
+| Dev runner | `tsx` |
+| Frontend | React + Vite + Tailwind, `socket.io-client` |
+| Results graph | `react-force-graph-2d` |
+| Tests | Vitest + `socket.io-client` (fake players) |
+| LLM (optional) | Any OpenAI-compatible API through `fetch` (Ollama, OpenAI, Groq…) |
+
+### Repo layout (npm workspaces)
+```
+six-degrees-race/
+├─ CLAUDE.md
+├─ README.md
+├─ LICENSE                 MIT
+├─ .env.example            LLM_BASE_URL, LLM_API_KEY, LLM_MODEL, PORT
+├─ data/graph.json         the game graph (committed, so judges need no internet)
+├─ scripts/fetch-wikidata.ts
+├─ shared/types.ts         event payloads and data types used by server AND web
+├─ server/src/
+│  ├─ graph.ts             Relate: load, neighbours, shortestPath, pair picker
+│  ├─ game.ts              rounds, moves, scoring (pure logic, easy to test)
+│  ├─ rooms.ts             room codes, players, host, Socket.IO handlers
+│  ├─ bot.ts               AI opponent (optional)
+│  └─ index.ts             Express + Socket.IO + serves the built web app
+├─ web/                    Vite React app
+└─ test/                   Vitest: graph queries, game logic, full race with fake players
+```
+
+### Commands (judges must be able to run it with these)
+```
+npm install
+npm start          # builds the web app, starts the server on http://localhost:3000
+npm run dev        # server + Vite dev server with hot reload
+npm test
+npm run data       # optional: re-fetch data/graph.json from Wikidata
+```
+
+---
+
+## Relate: verified facts (tested on 6 Dec 2026 with @relate/relate 1.5.0)
+
+The package is new, so use **these** facts and don't guess at other APIs.
+
+```ts
+import { Database } from "@relate/relate";      // CommonJS: require("@relate/relate")
+const db = Database.open(":memory:");           // or "./store" (directory) or "./graph.rl" (single file)
+const conn = db.connect();
+const res = conn.query("MATCH (n:Entity {id: $id}) RETURN n.name AS name", { id: someQid });
+res.columns;   // ["name"]
+res.rows;      // [{ name: "..." }]  plain objects keyed by column
+res.single();  // the one row, or throws ResultNotSingleError
+await conn.queryAsync(cypher, params);          // async version (runs on a worker thread)
+```
+
+- `query` is **synchronous** and fast. In the test, 200 neighbour queries took 16 ms in total.
+- The native library installs automatically as an optional dependency (`@relate/relate-<os>-<arch>`):
+  macOS arm64/x64, Linux x64/arm64, Windows x64. No Rust toolchain needed.
+- **Parameters:** use `$name`. Integers bind as INTEGER, other numbers as FLOAT.
+  `undefined` throws a `TypeError`, so never pass it.
+- **Errors** throw `RelateError` with `.code` (Neo4j status code), `.stage`, `.retryable`.
+- **Bulk loading:** send rows in batches with `UNWIND $rows AS r …`, a few thousand per statement.
+- **Relationship types can't be parameters.** To create typed edges, group edges by type and run one
+  `UNWIND` per type, putting the type into the query text **only from an allow-list** of known types.
+- Only **one writable open** per store. For this game, load `data/graph.json` into `:memory:`
+  at startup. The game graph is read-only during play.
+- Don't assume APOC or other plugins. Plain Cypher only.
+
+These all **worked** in the test:
+```cypher
+CREATE INDEX entity_id FOR (n:Entity) ON (n.id)
+
+// neighbours, with relationship type and direction
+MATCH (n:Entity {id: $id})-[r]-(m:Entity)
+RETURN m.id AS id, m.name AS name, m.kind AS kind, type(r) AS rel, startNode(r) = n AS outgoing
+
+// shortest path (undirected, max 6 hops)
+MATCH p = shortestPath((a:Entity {id: $from})-[*..6]-(b:Entity {id: $to}))
+RETURN [n IN nodes(p) | n.id] AS ids, [x IN relationships(p) | type(x)] AS rels, length(p) AS len
+
+// all shortest paths
+MATCH p = allShortestPaths((a:Entity {id: $from})-[*..6]-(b:Entity {id: $to}))
+RETURN [n IN nodes(p) | n.id] AS ids
+
+// degree
+MATCH (n:Entity) RETURN n.id AS id, COUNT { (n)--() } AS degree
+
+// is this move valid? (edge exists in either direction)
+MATCH (a:Entity {id: $from})-[r]-(b:Entity {id: $to}) RETURN count(r) > 0 AS ok
+```
+
+Docs: https://github.com/relatedb/relate (JavaScript API spec under `docs/api/javascript/spec.md`).
+
+---
+
+## Graph schema
+
+```
+(:Entity {id, name, kind, fame})
+   id    Wikidata QID, e.g. "Q123" (look real IDs up; never guess them)
+   name  English label
+   kind  Person | Film | Team | City | Stadium | League | College | Organisation
+   fame  number of Wikipedia sitelinks (popularity; used to pick fair, well-known pairs)
+```
+Relationship types (allow-list; store each edge once, traverse undirected):
+`ACTED_IN`, `DIRECTED`, `BORN_IN`, `STUDIED_AT`, `SPOUSE_OF`, `PLAYS_FOR`, `CAPTAIN_OF`,
+`OWNS`, `HOME_GROUND`, `LOCATED_IN`, `BASED_IN`, `PLAYS_IN`, `FOUNDED`, `WORKED_AT`.
+
+`data/graph.json` format:
+```json
+{ "nodes": [{ "id": "<QID>", "name": "Shah Rukh Khan", "kind": "Person", "fame": 95 }],
+  "edges": [{ "s": "<person QID>", "t": "<team QID>", "type": "OWNS" }] }
+```
+
+### Data (Wikidata, CC0, credit it in the README)
+`scripts/fetch-wikidata.ts` queries `https://query.wikidata.org/sparql`. It must send a
+descriptive `User-Agent` (Wikimedia policy), use one query per category, and use `LIMIT`s
+so queries don't time out.
+Target **3,000–6,000 nodes**, India-focused: Hindi/Indian films with cast and director,
+actors and cricketers, IPL teams (owners, home grounds, captains), cities, colleges.
+Keep only well-known entities (filter on sitelinks), drop isolated nodes, and **commit the JSON**.
+
+### Pair picker
+Pick a random start and target from the top ~500 by `fame`, both with degree ≥ 3.
+Run `shortestPath`. Accept the pair if `3 ≤ len ≤ 5`, otherwise retry (cap the retries).
+Don't reuse a pair within one game.
+
+### Neighbour list for the UI
+Some nodes have hundreds of neighbours. Return the top 40 by `fame`, plus a search
+(`?q=`) over **all** of that node's neighbours.
+
+---
+
+## Real-time contract (Socket.IO). Define these types in `shared/types.ts`
+
+Client → server (each with an ack callback that returns `{ ok, error? }`):
+- `room:create {name}` → ack `{ code }`
+- `room:join {code, name}`
+- `game:start` (host only)
+- `round:move {toId}`
+- `round:undo`
+- `round:hint` (optional)
+- `bot:add` (host only, optional)
+
+Server → client:
+- `room:state {code, hostId, players[], status}`
+- `round:start {round, totalRounds, start, target, par, endsAt}`
+- `round:you {at, hops, path, neighbours[]}` (sent **only** to the player who moved)
+- `round:position {playerId, at, hops}` (sent to everyone; no routes)
+- `round:feed {text}` (e.g. "Riya hopped to Eden Gardens", bot reasoning)
+- `round:end {shortest, routes: {playerId: ids[]}, scores}`
+- `game:end {leaderboard}`
+
+REST (Express): `GET /api/health`, `GET /api/node/:id/neighbours?q=&limit=`, `GET /api/search?q=`.
+
+---
+
+## Design reference
+
+Mockup (race screen + results screen): https://claude.ai/artifact/9fnvviPzCNGQJ2UGdNeKFE
+Look: "quiz-show night". Background `#0D1330`, cards `#161D45`, borders `#2A3470`,
+text `#EEF0FA`, muted `#A9B0D6`, **you** `#C6F432` (lime), other players `#FF6FA8` / `#45D3FF` / `#FFB547`.
+Fonts: Space Grotesk (headings), Inter (body), JetBrains Mono (relationship labels, timer).
+Show the **Cypher query** on the results screen, so judges can see Relate doing the work.
+
+---
+
+## Hackathon rules we must meet
+
+- Project is **new** (started on/after 11 Nov 2026) and makes **meaningful use of Relate**.
+- **Public GitHub repo**, tagged with the topic **`relate`** (required) and `relate-neo4j-hackathon`
+  (recommended). Keep it public through judging (until 17 Dec). Add an **MIT** license.
+- **README:** what it does and why, setup in ≤ 3 commands, how to play, which Relate features it uses,
+  third-party tools, and **AI tools used** (Claude Code, Claude). Include screenshots.
+- **LLM:** judges supply **their own** keys. The README must name the provider and model, and say where
+  the key goes (`.env`). **Never commit a real key.** The game must work fully **without** a key;
+  only the AI opponent needs one.
+- **Demo video:** 2 minutes or less, our own footage, no copyrighted music.
+- Don't modify the Relate logo or mascot, and don't imply that Neo4j endorses us.
+- Content stays clean (no offensive material).
+
+### Judging (100 points)
+Relate and connected context **30** (includes: judges can follow the setup and it runs as described) ·
+Functionality **25** · Usefulness **20** · Documentation **15** · Creativity **10**.
+→ It has to **run first time** from the README. Polish comes after that.
+
+---
+
+## Day plan (solo)
+
+| Day | Build | Done when |
+|---|---|---|
+| **Dec 7** | Repo + workspaces, `fetch-wikidata.ts`, `data/graph.json`, `graph.ts` (load, neighbours, shortestPath, isValidMove, pickPair) | Tests pass: load completes, a known pair gets the correct par, pickPair returns par 3–5 |
+| **Dec 8** | `game.ts` + `rooms.ts` + Socket.IO + REST | A test with 3 fake players plays a full round: invalid moves rejected, scores correct, `round:end` sent |
+| **Dec 9** | React: lobby (create/join), race screen | Two browser tabs can race each other |
+| **Dec 10** | Results screen (route graph + Cypher), 5-round game, polish. AI opponent **only if on schedule** | Full 5-round game works end to end |
+| **Dec 11** | README, screenshots, demo video, Devpost submission | Fresh clone + README steps works on another machine |
+
+Current status: **Day 1 not started.**
