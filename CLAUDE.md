@@ -254,8 +254,14 @@ Current status: **Day 2 in progress.** Order: types → game.ts → rooms.ts →
 - [x] Socket.IO contract in `shared/types.ts` (+ `room:leave`, approved). Deps added: express, socket.io, socket.io-client (dev), @types/express (dev).
   `ws` nested in socket.io-client is pinned to ^8.23.1 via `overrides` in package.json (security advisory).
 - [x] `server/src/game.ts`: `Game` class (startRound, move, undo, roundDone, endRound, view, position, leaderboard) + `scoreRound()`. Tests: `test/scoring.test.ts`, `test/game.test.ts` (54 tests total pass).
-- [ ] `server/src/rooms.ts` (codes, join/leave, host handover, reconnect by token, 60 s grace)
-- [ ] `server/src/index.ts` (`createServer(opts)`, REST, Socket.IO) + `test/race.test.ts` (3 fake players; generous timing margins)
+- [x] `server/src/rooms.ts`: `Rooms` class on a Socket.IO server (codes, join/leave, host handover, reconnect by token,
+  60 s grace, round/pause timers). Takes a `Clock` (`realClock` by default). Tests: `test/race.test.ts` using
+  `test/harness.ts` (`ManualClock`, `startRoomServer`, `FakePlayer`): game time is a manual clock, so no timing flakiness.
+  60 tests pass.
+- [ ] **Next:** `server/src/index.ts`: `createServer(opts)` (Express + Socket.IO + `Rooms`), REST (`/api/health`,
+  `/api/node/:id/neighbours?q=&limit=`, `/api/search?q=` via a new `graph.search()`), serve `web/dist` if present,
+  listen on `PORT` (default 3000) when run directly. Then switch `test/harness.ts` to use `createServer`, add REST tests,
+  and set `npm run dev` = `tsx watch server/src/index.ts`, `npm start` = `tsx server/src/index.ts` (web build joins on Day 3).
 
 Day 2 decisions: hops = length of final route (undo costs only time). A round ends when all *connected* players finished or time is up.
 Pair mix alternates per round from a random first value. Late joiners watch the current round and play from the next.
