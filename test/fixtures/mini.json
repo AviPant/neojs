@@ -1,0 +1,36 @@
+{
+  "nodes": [
+    { "id": "P1", "name": "Actor One",      "kind": "Person",  "fame": 90 },
+    { "id": "P2", "name": "Director Two",   "kind": "Person",  "fame": 70 },
+    { "id": "P3", "name": "Actor Three",    "kind": "Person",  "fame": 50 },
+    { "id": "P4", "name": "Cricketer Four", "kind": "Person",  "fame": 75 },
+    { "id": "P5", "name": "Actor Five",     "kind": "Person",  "fame": 65 },
+    { "id": "F1", "name": "Film One",       "kind": "Film",    "fame": 80 },
+    { "id": "F2", "name": "Film Two",       "kind": "Film",    "fame": 60 },
+    { "id": "F3", "name": "Film Three",     "kind": "Film",    "fame": 35 },
+    { "id": "T1", "name": "Team One",       "kind": "Team",    "fame": 85 },
+    { "id": "S1", "name": "Stadium One",    "kind": "Stadium", "fame": 30 },
+    { "id": "C1", "name": "City One",       "kind": "City",    "fame": 40 },
+    { "id": "L1", "name": "League One",     "kind": "League",  "fame": 20 },
+    { "id": "X1", "name": "Far Away",       "kind": "Person",  "fame": 5 },
+    { "id": "Z1", "name": "Island Actor",   "kind": "Person",  "fame": 10 },
+    { "id": "Z2", "name": "Island Film",    "kind": "Film",    "fame": 10 }
+  ],
+  "edges": [
+    { "s": "P1", "t": "F1", "type": "ACTED_IN" },
+    { "s": "P2", "t": "F1", "type": "DIRECTED" },
+    { "s": "P2", "t": "F1", "type": "ACTED_IN" },
+    { "s": "P2", "t": "F2", "type": "DIRECTED" },
+    { "s": "P3", "t": "F2", "type": "ACTED_IN" },
+    { "s": "P1", "t": "T1", "type": "OWNS" },
+    { "s": "P4", "t": "T1", "type": "PLAYS_FOR" },
+    { "s": "T1", "t": "S1", "type": "HOME_GROUND" },
+    { "s": "S1", "t": "C1", "type": "LOCATED_IN" },
+    { "s": "P3", "t": "C1", "type": "BORN_IN" },
+    { "s": "T1", "t": "L1", "type": "PLAYS_IN" },
+    { "s": "P4", "t": "P5", "type": "SPOUSE_OF" },
+    { "s": "P5", "t": "F3", "type": "ACTED_IN" },
+    { "s": "X1", "t": "F3", "type": "ACTED_IN" },
+    { "s": "Z1", "t": "Z2", "type": "ACTED_IN" }
+  ]
+}
