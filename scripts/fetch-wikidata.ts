@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Entity, GraphEdge, GraphJson, Kind, RelType } from "../shared/types";
+import { isRelType, type Entity, type GraphEdge, type GraphJson, type Kind, type RelType } from "../shared/types";
 
 // ---------- settings ----------
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -310,6 +310,60 @@ async function places(): Promise<void> {
   }
 }
 
+/** Nodes named in data/overrides.json: hand-checked, so never pruned as dead ends. */
+const pinned = new Set<string>();
+
+interface Override {
+  s: string;
+  sName: string;
+  type: RelType;
+  t: string;
+  tName: string;
+  source: string;
+  checked: string;
+}
+
+/** Hand-checked edges missing from Wikidata (each with a Wikipedia source). */
+async function overrides(): Promise<void> {
+  const file = join(ROOT, "data", "overrides.json");
+  if (!existsSync(file)) return;
+  const list = (JSON.parse(readFileSync(file, "utf8")) as { edges: Override[] }).edges;
+  for (const o of list) {
+    if (!/^Q\d+$/.test(o.s) || !/^Q\d+$/.test(o.t)) throw new Error(`overrides: bad QID in ${JSON.stringify(o)}`);
+    if (!isRelType(o.type)) throw new Error(`overrides: unknown type ${o.type}`);
+    if (!o.source?.startsWith("https://en.wikipedia.org/wiki/")) throw new Error(`overrides: ${o.sName} needs a Wikipedia source URL`);
+  }
+
+  const missing = [...new Set(list.flatMap((o) => [o.s, o.t]))].filter((id) => !nodes.has(id));
+  if (missing.length) {
+    const rows = await sparql(
+      "override entities",
+      `SELECT ?x ?xLabel ?xLinks ?xHuman WHERE {
+         VALUES ?x { ${values(missing)} } ${meta("x")}
+         BIND(EXISTS { ?x wdt:P31 wd:${WD.human} } AS ?xHuman)
+       } LIMIT 500`,
+    );
+    for (const r of rows) {
+      if (list.some((o) => o.t === r.x)) throw new Error(`overrides: target ${r.x} is not in the graph`);
+      addNode(r, "x", r.xHuman === "true" ? "Person" : "Organisation");
+    }
+  }
+
+  let added = 0;
+  for (const o of list) {
+    for (const [id, name] of [[o.s, o.sName], [o.t, o.tName]] as const) {
+      const n = nodes.get(id);
+      if (!n) throw new Error(`overrides: ${name} (${id}) could not be added`);
+      if (n.name !== name) console.warn(`  overrides: ${id} is "${n.name}" on Wikidata, file says "${name}"`);
+      pinned.add(id);
+    }
+    const before = edges.size;
+    addEdge(o.s, o.t, o.type);
+    if (edges.size > before) added++;
+  }
+  console.log(`  overrides: ${added} of ${list.length} edges added (others already on Wikidata)`);
+}
+
 /** Films with the same English name get their year appended, e.g. "Don (1978)". */
 async function disambiguateFilms(): Promise<void> {
   const byName = new Map<string, Entity[]>();
@@ -351,7 +405,11 @@ function pruneDeadEnds(): number {
   let total = 0;
   for (;;) {
     const d = degrees();
-    const drop = new Set([...nodes.values()].filter((n) => prunable.has(n.kind) && (d.get(n.id) ?? 0) <= 1).map((n) => n.id));
+    const drop = new Set(
+      [...nodes.values()]
+        .filter((n) => prunable.has(n.kind) && !pinned.has(n.id) && (d.get(n.id) ?? 0) <= 1)
+        .map((n) => n.id),
+    );
     if (!drop.size) return total;
     total += drop.size;
     removeNodes(drop);
@@ -389,6 +447,7 @@ async function main(): Promise<void> {
   await people();
   await cleanCities();
   await places();
+  await overrides();
   await disambiguateFilms();
 
   const before = nodes.size;

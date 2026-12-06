@@ -1,0 +1,27 @@
+{
+  "about": "Hand-checked edges missing from Wikidata. Every entry names the English Wikipedia page that confirms it; QIDs come from the linked pages' Wikidata items. Only current owners listed in each team's infobox on the checked date are included.",
+  "edges": [
+    { "s": "Q19609818", "sName": "Mohit Burman", "type": "OWNS", "t": "Q537658", "tName": "Punjab Kings", "source": "https://en.wikipedia.org/wiki/Punjab_Kings", "checked": "2026-12-06" },
+    { "s": "Q3520187", "sName": "Ness Wadia", "type": "OWNS", "t": "Q537658", "tName": "Punjab Kings", "source": "https://en.wikipedia.org/wiki/Punjab_Kings", "checked": "2026-12-06" },
+    { "s": "Q188671", "sName": "Preity Zinta", "type": "OWNS", "t": "Q537658", "tName": "Punjab Kings", "source": "https://en.wikipedia.org/wiki/Punjab_Kings", "checked": "2026-12-06" },
+    { "s": "Q21175212", "sName": "Karan Paul", "type": "OWNS", "t": "Q537658", "tName": "Punjab Kings", "source": "https://en.wikipedia.org/wiki/Punjab_Kings", "checked": "2026-12-06" },
+
+    { "s": "Q357600", "sName": "Aditya Birla Group", "type": "OWNS", "t": "Q1156897", "tName": "Royal Challengers Bengaluru", "source": "https://en.wikipedia.org/wiki/Royal_Challengers_Bengaluru", "checked": "2026-12-06" },
+    { "s": "Q972645", "sName": "The Times Group", "type": "OWNS", "t": "Q1156897", "tName": "Royal Challengers Bengaluru", "source": "https://en.wikipedia.org/wiki/Royal_Challengers_Bengaluru", "checked": "2026-12-06" },
+    { "s": "Q880942", "sName": "Blackstone Inc.", "type": "OWNS", "t": "Q1156897", "tName": "Royal Challengers Bengaluru", "source": "https://en.wikipedia.org/wiki/Royal_Challengers_Bengaluru", "checked": "2026-12-06" },
+
+    { "s": "Q191311", "sName": "Lakshmi Mittal", "type": "OWNS", "t": "Q1209990", "tName": "Rajasthan Royals", "source": "https://en.wikipedia.org/wiki/Rajasthan_Royals", "checked": "2026-12-06" },
+    { "s": "Q21064132", "sName": "Adar Poonawalla", "type": "OWNS", "t": "Q1209990", "tName": "Rajasthan Royals", "source": "https://en.wikipedia.org/wiki/Rajasthan_Royals", "checked": "2026-12-06" },
+    { "s": "Q6751153", "sName": "Manoj Badale", "type": "OWNS", "t": "Q1209990", "tName": "Rajasthan Royals", "source": "https://en.wikipedia.org/wiki/Rajasthan_Royals", "checked": "2026-12-06" },
+
+    { "s": "Q126616512", "sName": "Chennai Super Kings Cricket", "type": "OWNS", "t": "Q1292535", "tName": "Chennai Super Kings", "source": "https://en.wikipedia.org/wiki/Chennai_Super_Kings", "checked": "2026-12-06" },
+
+    { "s": "Q6108973", "sName": "JSW Group", "type": "OWNS", "t": "Q738648", "tName": "Delhi Capitals", "source": "https://en.wikipedia.org/wiki/Delhi_Capitals", "checked": "2026-12-06" },
+    { "s": "Q5513791", "sName": "GMR Group", "type": "OWNS", "t": "Q738648", "tName": "Delhi Capitals", "source": "https://en.wikipedia.org/wiki/Delhi_Capitals", "checked": "2026-12-06" },
+
+    { "s": "Q2444610", "sName": "Torrent Group", "type": "OWNS", "t": "Q110835368", "tName": "Gujarat Titans", "source": "https://en.wikipedia.org/wiki/Gujarat_Titans", "checked": "2026-12-06" },
+    { "s": "Q1024566", "sName": "CVC Capital Partners", "type": "OWNS", "t": "Q110835368", "tName": "Gujarat Titans", "source": "https://en.wikipedia.org/wiki/Gujarat_Titans", "checked": "2026-12-06" },
+
+    { "s": "Q6809877", "sName": "Mehta Group", "type": "OWNS", "t": "Q1156894", "tName": "Kolkata Knight Riders", "source": "https://en.wikipedia.org/wiki/Kolkata_Knight_Riders", "checked": "2026-12-06" }
+  ]
+}

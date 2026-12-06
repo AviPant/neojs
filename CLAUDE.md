@@ -250,4 +250,19 @@ Functionality **25** · Usefulness **20** · Documentation **15** · Creativity 
 | **Dec 10** | Results screen (route graph + Cypher), 5-round game, polish. AI opponent **only if on schedule** | Full 5-round game works end to end |
 | **Dec 11** | README, screenshots, demo video, Devpost submission | Fresh clone + README steps works on another machine |
 
-Current status: **Day 1 not started.**
+Current status: **Day 1 done (6 Dec).** 35 tests pass (`npm test`). Next: Day 2.
+
+What exists, and decisions made on Day 1 that refine the brief above:
+- Repo: github.com/AviPant/neojs (MIT, AviPant). Workspaces `shared` (`@sdr/shared`), `server` (`@sdr/server`), `web` (placeholder).
+  The server runs through `tsx`; `tsc` only type-checks (`npm run typecheck`).
+- `data/graph.json`: 3,113 nodes, 8,057 edges. Cities have an optional `country` (ISO code, e.g. "IN").
+  `data/overrides.json`: hand-checked IPL owner edges, each with a Wikipedia source. `npm run data:report` summarises the graph.
+- `server/src/graph.ts`: `GameGraph.load()`, `neighbours()`, `shortestPath()`, `isValidMove()`, `viaHub()`, `pickPair()`,
+  plus `CYPHER` (query text for the results screen).
+- **Pair pool** (replaces "top ~500 by fame", because fame isn't comparable across kinds): top 180 film people +
+  top 120 cricketers + top 120 films + IPL teams and the India national team + top 30 Indian cities, all with degree ≥ 3.
+- **Category mix:** `pickPair({ cross })` asks for start and target in different (or the same) categories:
+  Film, FilmPerson, Cricketer, Team, City. With no `cross`, a coin flip decides. `game.ts` should alternate it.
+- **Hub rule:** a pair is rejected if *any* of its shortest routes passes through a node with degree > 150
+  (Mumbai, India national cricket team). Checked with `allShortestPaths`.
+- Wikidata IDs used: IPL `Q396412`, India national cricket team `Q1143793` (both looked up, not guessed).
