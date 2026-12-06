@@ -1,10 +1,8 @@
 // Test helpers for multiplayer tests: a manual clock, a server on a random port, fake players.
-import { createServer as createHttp } from "node:http";
-import type { AddressInfo } from "node:net";
-import { Server } from "socket.io";
 import { io as connect, type Socket } from "socket.io-client";
 import type { ClientToServerEvents, ServerToClientEvents } from "@sdr/shared/types";
-import { Rooms, type Clock, type RoomOptions } from "../server/src/rooms";
+import { createServer, type ServerOptions } from "../server/src/index";
+import type { Clock, Rooms } from "../server/src/rooms";
 
 /** Time only moves when the test says so. Timers fire in order inside advance(). */
 export class ManualClock implements Clock {
@@ -43,23 +41,12 @@ export interface TestServer {
   close(): Promise<void>;
 }
 
-/** Socket.IO + Rooms on a random port, driven by a manual clock. */
-export async function startRoomServer(opts: Omit<RoomOptions, "clock">): Promise<TestServer> {
-  const http = createHttp();
-  const io = new Server(http);
+/** The real server (createServer) on a random port, driven by a manual clock. */
+export async function startTestServer(opts: Omit<ServerOptions, "clock"> = {}): Promise<TestServer> {
   const clock = new ManualClock();
-  const rooms = new Rooms(io as never, { ...opts, clock });
-  await new Promise<void>((r) => http.listen(0, "127.0.0.1", r));
-  const { port } = http.address() as AddressInfo;
-  return {
-    url: `http://127.0.0.1:${port}`,
-    rooms,
-    clock,
-    close: async () => {
-      rooms.close();
-      await new Promise<void>((r) => io.close(() => r()));
-    },
-  };
+  const server = createServer({ ...opts, clock });
+  const { url } = await server.listen(0, "127.0.0.1");
+  return { url, rooms: server.rooms, clock, close: server.close };
 }
 
 type Ev = keyof ServerToClientEvents;

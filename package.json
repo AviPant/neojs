@@ -21,8 +21,8 @@
     "data": "tsx scripts/fetch-wikidata.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "dev": "echo \"dev: wired up on Day 2-3\"",
-    "start": "echo \"start: wired up on Day 2-3\"",
+    "dev": "tsx watch server/src/index.ts",
+    "start": "tsx server/src/index.ts",
     "data:report": "tsx scripts/graph-report.ts"
   },
   "devDependencies": {

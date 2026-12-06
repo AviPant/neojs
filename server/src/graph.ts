@@ -23,6 +23,11 @@ RETURN [n IN nodes(p) | n.id] AS ids, [n IN nodes(p) | n.name] AS names,
        [x IN relationships(p) | type(x)] AS rels, length(p) AS len`,
   isValidMove: `MATCH (a:Entity {id: $from})-[r]-(b:Entity {id: $to})
 RETURN count(r) > 0 AS ok`,
+  search: `MATCH (n:Entity)
+WHERE toLower(n.name) CONTAINS $q
+RETURN n.id AS id, n.name AS name, n.kind AS kind, n.fame AS fame
+ORDER BY fame DESC, name ASC
+LIMIT $limit`,
   hubs: `MATCH (n:Entity)
 WITH n, COUNT { (n)--() } AS degree
 WHERE degree > $hubDegree
@@ -242,6 +247,16 @@ export class GameGraph {
     if (q) list = list.filter((n) => n.name.toLowerCase().includes(q));
     list.sort((a, b) => b.fame - a.fame || a.name.localeCompare(b.name));
     return list.slice(0, limit);
+  }
+
+  /** Entities whose name contains `q` (case-insensitive), most famous first. */
+  search(q: string, limit = 20): Entity[] {
+    const needle = q.trim().toLowerCase();
+    if (!needle) return [];
+    return this.conn
+      .query(CYPHER.search, { q: needle, limit: clampInt(limit, 1, 100) })
+      .rows.map((r) => this.byId.get(r.id as string)!)
+      .filter(Boolean);
   }
 
   /** Shortest undirected path (max 6 hops). null if none or either id is unknown. */

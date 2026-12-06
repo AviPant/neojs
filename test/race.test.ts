@@ -3,7 +3,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { RoundStart } from "@sdr/shared/types";
 import { GameGraph } from "../server/src/graph";
-import { FakePlayer, startRoomServer, type TestServer } from "./harness";
+import { FakePlayer, startTestServer, type TestServer } from "./harness";
 
 const graph = GameGraph.load("data/graph.json");
 const R = 90_000;
@@ -42,7 +42,7 @@ afterEach(() => {
 
 describe("a full round with three players", () => {
   beforeAll(async () => {
-    server = await startRoomServer({ graph, rounds: 1, roundMs: R });
+    server = await startTestServer({ graph, rounds: 1, roundMs: R });
   });
   afterAll(() => server.close());
 
@@ -124,7 +124,7 @@ describe("a full round with three players", () => {
 
 describe("rooms: joining, reconnecting, host", () => {
   beforeAll(async () => {
-    server = await startRoomServer({ graph, rounds: 2, roundMs: R, betweenMs: 10_000, graceMs: 60_000 });
+    server = await startTestServer({ graph, rounds: 2, roundMs: R, betweenMs: 10_000, graceMs: 60_000 });
   });
   afterAll(() => server.close());
 

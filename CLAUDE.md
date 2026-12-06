@@ -250,18 +250,25 @@ Functionality **25** · Usefulness **20** · Documentation **15** · Creativity 
 | **Dec 10** | Results screen (route graph + Cypher), 5-round game, polish. AI opponent **only if on schedule** | Full 5-round game works end to end |
 | **Dec 11** | README, screenshots, demo video, Devpost submission | Fresh clone + README steps works on another machine |
 
-Current status: **Day 2 in progress.** Order: types → game.ts → rooms.ts → index.ts (plan approved).
-- [x] Socket.IO contract in `shared/types.ts` (+ `room:leave`, approved). Deps added: express, socket.io, socket.io-client (dev), @types/express (dev).
-  `ws` nested in socket.io-client is pinned to ^8.23.1 via `overrides` in package.json (security advisory).
-- [x] `server/src/game.ts`: `Game` class (startRound, move, undo, roundDone, endRound, view, position, leaderboard) + `scoreRound()`. Tests: `test/scoring.test.ts`, `test/game.test.ts` (54 tests total pass).
-- [x] `server/src/rooms.ts`: `Rooms` class on a Socket.IO server (codes, join/leave, host handover, reconnect by token,
-  60 s grace, round/pause timers). Takes a `Clock` (`realClock` by default). Tests: `test/race.test.ts` using
-  `test/harness.ts` (`ManualClock`, `startRoomServer`, `FakePlayer`): game time is a manual clock, so no timing flakiness.
-  60 tests pass.
-- [ ] **Next:** `server/src/index.ts`: `createServer(opts)` (Express + Socket.IO + `Rooms`), REST (`/api/health`,
-  `/api/node/:id/neighbours?q=&limit=`, `/api/search?q=` via a new `graph.search()`), serve `web/dist` if present,
-  listen on `PORT` (default 3000) when run directly. Then switch `test/harness.ts` to use `createServer`, add REST tests,
-  and set `npm run dev` = `tsx watch server/src/index.ts`, `npm start` = `tsx server/src/index.ts` (web build joins on Day 3).
+Current status: **Day 2 done (6 Dec).** 64 tests pass (`npm test`). **Next: Day 3** (React lobby + race screen):
+plan first, then wait for OK. Day 3 will need: Vite + React + Tailwind in `web/`, Vite dev proxy for `/api` and
+`/socket.io` to :3000, `npm run dev` running server + Vite together, `npm start` building `web/dist` first.
+Client keeps `{code, token}` in `sessionStorage` and re-sends `room:join` with the token after a refresh.
+
+Day 2 (server):
+- `shared/types.ts`: full Socket.IO contract (`ClientToServerEvents`, `ServerToClientEvents`, acks `{ok, error?}`,
+  `RoomState`, `RoundStart` (+`serverNow`, `playing`), `RoundYou`, `RoundPosition`, `RoundEnd` (+`cypher`, `nodes`, `nextAt`),
+  `GameEnd`, `RoundScore` breakdown, `ErrorCode`s). Added `room:leave` (approved). `round:hint`/`bot:add` answer `not_implemented`.
+- `server/src/game.ts`: `Game` (pure; every call takes `now`) + `scoreRound()`.
+- `server/src/rooms.ts`: `Rooms` (codes, join/leave, host handover, reconnect by token, 60 s grace, round + 10 s pause timers)
+  with an injectable `Clock`.
+- `server/src/index.ts`: `createServer(opts)` → Express REST (`/api/health`, `/api/node/:id/neighbours?q=&limit=`,
+  `/api/search?q=`) + Socket.IO + serves `web/dist` (SPA fallback) if it exists. `npm start` / `npm run dev` run it on `PORT` (3000).
+- `graph.search(q)` added (Cypher `toLower(n.name) CONTAINS $q`).
+- Tests: `scoring`, `game` (fake clock), `race` (3 fake socket.io-client players on the real server; game time is a
+  `ManualClock` from `test/harness.ts`, so nothing depends on machine speed), `api` (REST + static serving).
+- Deps: express, socket.io; dev: socket.io-client, @types/express. `ws` under engine.io-client pinned ^8.23.1 via `overrides`.
+- Known data gap: Eden Gardens (and most stadiums) were pruned on Day 1 as one-link dead ends, so they're not in the graph.
 
 Day 2 decisions: hops = length of final route (undo costs only time). A round ends when all *connected* players finished or time is up.
 Pair mix alternates per round from a random first value. Late joiners watch the current round and play from the next.
