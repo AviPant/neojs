@@ -250,7 +250,7 @@ Functionality **25** · Usefulness **20** · Documentation **15** · Creativity 
 | **Dec 10** | Results screen (route graph + Cypher), 5-round game, polish. AI opponent **only if on schedule** | Full 5-round game works end to end |
 | **Dec 11** | README, screenshots, demo video, Devpost submission | Fresh clone + README steps works on another machine |
 
-Current status: **Day 2 done (6 Dec).** 64 tests pass (`npm test`). **Next: Day 3** (React lobby + race screen):
+Current status: **Day 2 done (6 Dec).** 65 tests pass (`npm test`). **Next: Day 3** (React lobby + race screen):
 plan first, then wait for OK. Day 3 will need: Vite + React + Tailwind in `web/`, Vite dev proxy for `/api` and
 `/socket.io` to :3000, `npm run dev` running server + Vite together, `npm start` building `web/dist` first.
 Client keeps `{code, token}` in `sessionStorage` and re-sends `room:join` with the token after a refresh.
@@ -268,7 +268,7 @@ Day 2 (server):
 - Tests: `scoring`, `game` (fake clock), `race` (3 fake socket.io-client players on the real server; game time is a
   `ManualClock` from `test/harness.ts`, so nothing depends on machine speed), `api` (REST + static serving).
 - Deps: express, socket.io; dev: socket.io-client, @types/express. `ws` under engine.io-client pinned ^8.23.1 via `overrides`.
-- Known data gap: Eden Gardens (and most stadiums) were pruned on Day 1 as one-link dead ends, so they're not in the graph.
+- Stadiums restored (after Day 2): all 14 IPL home grounds are kept, each with a LOCATED_IN city (resolved by climbing Wikidata P131/P36/P276; Arun Jaitley Stadium → New Delhi via overrides). Stadiums are not in the pickPair pool. 65 tests pass.
 
 Day 2 decisions: hops = length of final route (undo costs only time). A round ends when all *connected* players finished or time is up.
 Pair mix alternates per round from a random first value. Late joiners watch the current round and play from the next.
@@ -280,7 +280,7 @@ Day 1 (done, 6 Dec): 35 tests pass (`npm test`).
 What exists, and decisions made on Day 1 that refine the brief above:
 - Repo: github.com/AviPant/neojs (MIT, AviPant). Workspaces `shared` (`@sdr/shared`), `server` (`@sdr/server`), `web` (placeholder).
   The server runs through `tsx`; `tsc` only type-checks (`npm run typecheck`).
-- `data/graph.json`: 3,113 nodes, 8,057 edges. Cities have an optional `country` (ISO code, e.g. "IN").
+- `data/graph.json`: 3,122 nodes, 8,072 edges. Cities have an optional `country` (ISO code, e.g. "IN").
   `data/overrides.json`: hand-checked IPL owner edges, each with a Wikipedia source. `npm run data:report` summarises the graph.
 - `server/src/graph.ts`: `GameGraph.load()`, `neighbours()`, `shortestPath()`, `isValidMove()`, `viaHub()`, `pickPair()`,
   plus `CYPHER` (query text for the results screen).

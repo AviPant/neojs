@@ -17,7 +17,7 @@ It has about 3,100 entities (people, films, IPL teams, cities, colleges) and 8,0
   entities without an English name are dropped, and only the largest connected group is kept.
   `npm run data:report` prints a summary and some sample routes.
 - **Hand-checked additions:** `data/overrides.json` adds relationships that are missing from Wikidata
-  (currently IPL team owners). Every line cites the English Wikipedia page that confirms it and the date it was checked.
+  (IPL team owners, and the city of one stadium). Every line cites the English Wikipedia page that confirms it and the date it was checked.
   The fetch script applies these after the Wikidata queries.
 
 ## License

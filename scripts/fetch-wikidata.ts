@@ -298,9 +298,55 @@ async function cleanCities(): Promise<void> {
   }
 }
 
-/** Stadiums and colleges → the city they're in (only cities already in the graph). */
+/**
+ * Every stadium (they're all IPL home grounds) → its city. Wikidata often gives a district, tehsil
+ * or ward instead, so climb "located in" (P131) up to 3 levels, also try each level's capital (P36)
+ * and "location" (P276), and take the nearest real settlement. Two small queries: candidates, then
+ * their details (one combined query times out). Stadiums that already have a city (from overrides) are skipped.
+ */
+async function stadiumCities(): Promise<void> {
+  const hasCity = new Set([...edges.values()].filter((e) => e.type === "LOCATED_IN").map((e) => e.s));
+  const ids = idsOfKind("Stadium").filter((id) => !hasCity.has(id));
+  if (!ids.length) return;
+
+  const cand = await sparql(
+    "stadium city candidates",
+    `SELECT ?s ?c ?depth WHERE {
+       VALUES ?s { ${values(ids)} }
+       { ?s wdt:P131 ?c. BIND(1 AS ?depth) } UNION { ?s wdt:P276 ?c. BIND(1 AS ?depth) }
+       UNION { ?s wdt:P131/wdt:P131 ?c. BIND(2 AS ?depth) } UNION { ?s wdt:P131/wdt:P36 ?c. BIND(2 AS ?depth) }
+       UNION { ?s wdt:P131/wdt:P131/wdt:P131 ?c. BIND(3 AS ?depth) } UNION { ?s wdt:P131/wdt:P131/wdt:P36 ?c. BIND(3 AS ?depth) }
+     } LIMIT 2000`,
+  );
+  const cids = [...new Set(cand.map((r) => r.c!).filter((c) => /^Q\d+$/.test(c)))];
+  if (!cids.length) return;
+  const details = await sparql(
+    "stadium city details",
+    `SELECT ?c ?cLabel ?cLinks ?settlement WHERE {
+       VALUES ?c { ${values(cids)} } ${meta("c")}
+       BIND(EXISTS { ?c wdt:P31/wdt:P279* wd:${WD.humanSettlement} } AS ?settlement)
+     } LIMIT 2000`,
+  );
+  const info = new Map(details.map((r) => [r.c!, r]));
+
+  for (const s of ids) {
+    const options = cand
+      .filter((r) => r.s === s && info.get(r.c!)?.settlement === "true" && Number(info.get(r.c!)?.cLinks) >= MIN.city)
+      .sort(
+        (a, b) =>
+          Number(a.depth) - Number(b.depth) ||
+          Number(nodes.get(b.c!)?.kind === "City") - Number(nodes.get(a.c!)?.kind === "City") ||
+          Number(info.get(b.c!)!.cLinks) - Number(info.get(a.c!)!.cLinks),
+      );
+    const best = options[0];
+    if (best && addNode(info.get(best.c!)!, "c", "City")) addEdge(s, best.c, "LOCATED_IN");
+    else console.warn(`  no city found for ${nodes.get(s)?.name} (${s}); add one to data/overrides.json`);
+  }
+}
+
+/** Colleges → the city they're in (only cities already in the graph). */
 async function places(): Promise<void> {
-  const ids = [...idsOfKind("Stadium"), ...idsOfKind("College")];
+  const ids = idsOfKind("College");
   for (const [i, batch] of chunks(ids, 300).entries()) {
     const rows = await sparql(
       `places ${i + 1}`,
@@ -399,15 +445,21 @@ function removeNodes(drop: Set<string>): void {
   for (const [k, e] of edges) if (drop.has(e.s) || drop.has(e.t)) edges.delete(k);
 }
 
-/** Places and organisations with a single link are dead ends that add nothing: remove them. */
+/**
+ * Places and organisations with a single link are dead ends that add nothing: remove them.
+ * Kept anyway: hand-checked override nodes, stadiums that are a team's home ground, and those stadiums' cities.
+ */
 function pruneDeadEnds(): number {
   const prunable = new Set<Kind>(["City", "College", "Stadium", "Organisation"]);
+  const homeGrounds = new Set([...edges.values()].filter((e) => e.type === "HOME_GROUND").map((e) => e.t));
+  const groundCities = new Set([...edges.values()].filter((e) => e.type === "LOCATED_IN" && homeGrounds.has(e.s)).map((e) => e.t));
+  const keep = (id: string) => pinned.has(id) || homeGrounds.has(id) || groundCities.has(id);
   let total = 0;
   for (;;) {
     const d = degrees();
     const drop = new Set(
       [...nodes.values()]
-        .filter((n) => prunable.has(n.kind) && !pinned.has(n.id) && (d.get(n.id) ?? 0) <= 1)
+        .filter((n) => prunable.has(n.kind) && !keep(n.id) && (d.get(n.id) ?? 0) <= 1)
         .map((n) => n.id),
     );
     if (!drop.size) return total;
@@ -445,9 +497,10 @@ async function main(): Promise<void> {
   await films();
   await cricket();
   await people();
-  await cleanCities();
   await places();
   await overrides();
+  await stadiumCities();
+  await cleanCities(); // after every city is in: drop regions, set countries
   await disambiguateFilms();
 
   const before = nodes.size;

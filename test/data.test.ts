@@ -45,6 +45,18 @@ describe("data/graph.json", () => {
     expect(seen.size).toBe(data.nodes.length);
   });
 
+  it("every stadium is a team's home ground and is linked to its city", () => {
+    const stadiums = data.nodes.filter((n) => n.kind === "Stadium");
+    expect(stadiums.length).toBeGreaterThanOrEqual(12);
+    const byId = new Map(data.nodes.map((n) => [n.id, n]));
+    for (const s of stadiums) {
+      expect(data.edges.some((e) => e.type === "HOME_GROUND" && e.t === s.id && byId.get(e.s)?.kind === "Team"), s.name).toBe(true);
+      expect(data.edges.some((e) => e.type === "LOCATED_IN" && e.s === s.id && byId.get(e.t)?.kind === "City"), s.name).toBe(true);
+    }
+    const eden = data.nodes.find((n) => n.name === "Eden Gardens")!;
+    expect(data.edges).toContainEqual({ s: eden.id, t: "Q1348", type: "LOCATED_IN" }); // Kolkata
+  });
+
   it("loads into Relate in under 5 s", () => {
     expect(g.stats.nodes).toBe(data.nodes.length);
     expect(g.stats.ms).toBeLessThan(5000);
@@ -86,6 +98,7 @@ describe("real graph queries", () => {
     for (const id of teams)
       expect(id === "Q1143793" || g.neighbours(id, { limit: 500 }).some((n) => n.rels.some((r) => r.type === "PLAYS_IN"))).toBe(true);
     expect(g.pool.length).toBe(kinds("Person").length + kinds("Film").length + teams.length + kinds("City").length);
+    expect(kinds("Stadium")).toEqual([]);
   });
 
   it("Mumbai and the India national cricket team are hubs", () => {

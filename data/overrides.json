@@ -1,6 +1,8 @@
 {
   "about": "Hand-checked edges missing from Wikidata. Every entry names the English Wikipedia page that confirms it; QIDs come from the linked pages' Wikidata items. Only current owners listed in each team's infobox on the checked date are included.",
   "edges": [
+    { "s": "Q15217611", "sName": "Arun Jaitley Cricket Stadium", "type": "LOCATED_IN", "t": "Q987", "tName": "New Delhi", "source": "https://en.wikipedia.org/wiki/Arun_Jaitley_Cricket_Stadium", "checked": "2026-12-06" },
+
     { "s": "Q19609818", "sName": "Mohit Burman", "type": "OWNS", "t": "Q537658", "tName": "Punjab Kings", "source": "https://en.wikipedia.org/wiki/Punjab_Kings", "checked": "2026-12-06" },
     { "s": "Q3520187", "sName": "Ness Wadia", "type": "OWNS", "t": "Q537658", "tName": "Punjab Kings", "source": "https://en.wikipedia.org/wiki/Punjab_Kings", "checked": "2026-12-06" },
     { "s": "Q188671", "sName": "Preity Zinta", "type": "OWNS", "t": "Q537658", "tName": "Punjab Kings", "source": "https://en.wikipedia.org/wiki/Punjab_Kings", "checked": "2026-12-06" },
