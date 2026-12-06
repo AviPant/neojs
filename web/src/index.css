@@ -1,0 +1,47 @@
+@import "tailwindcss";
+
+/* "Quiz-show night" palette and fonts from CLAUDE.md */
+@theme {
+  --color-night: #0d1330;
+  --color-deep: #0f1638;
+  --color-card: #161d45;
+  --color-card2: #1d2556;
+  --color-line: #2a3470;
+  --color-line2: #4a5596;
+  --color-ink: #eef0fa;
+  --color-soft: #c9ceea;
+  --color-muted: #a9b0d6;
+  --color-lime: #c6f432;
+  --color-pink: #ff6fa8;
+  --color-sky: #45d3ff;
+  --color-amber: #ffb547;
+
+  --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-night);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-lime);
+  outline-offset: 2px;
+}
+
+/* thin, dark scrollbars for the connection strip and panels */
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line) transparent;
+}

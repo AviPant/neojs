@@ -269,10 +269,18 @@ Functionality **25** · Usefulness **20** · Documentation **15** · Creativity 
 | **Dec 10** | Results screen (route graph + Cypher), 5-round game, polish. AI opponent **only if on schedule** | Full 5-round game works end to end |
 | **Dec 11** | README, screenshots, demo video, Devpost submission | Fresh clone + README steps works on another machine |
 
-Current status: **Day 2 done (6 Dec).** 65 tests pass (`npm test`). **Next: Day 3** (React lobby + race screen):
-plan first, then wait for OK. Day 3 will need: Vite + React + Tailwind in `web/`, Vite dev proxy for `/api` and
-`/socket.io` to :3000, `npm run dev` running server + Vite together, `npm start` building `web/dist` first.
-Client keeps `{code, token}` in `sessionStorage` and re-sends `room:join` with the token after a refresh.
+Current status: **Day 3 in progress** (plan approved). 73 tests pass. Order: lobby → race → results → game end.
+Workflow per screen: build → start `npm run dev` → give the user exact two-tab test steps → **wait for their OK** →
+commit → push → update this status.
+- [x] Landing + lobby (user-checked in two tabs). `web/`: Vite 8 + React 19 + Tailwind 4 (`@tailwindcss/vite`),
+  `web/src/state.ts` (pure reducer + `screenOf()`, tested in `test/web-state.test.ts`), `web/src/game.tsx`
+  (`GameProvider`: one socket, events → reducer, actions with acks, toast, auto-rejoin on every connect),
+  `web/src/session.ts` (`sessionStorage` `{code, token, name}`; per tab = per player). Screen is derived from state.
+  `npm run dev` = `scripts/dev.mjs` (server :3000 + Vite :5173, proxy `/api` + `/socket.io`); `npm start` builds `web/dist` first.
+  `game:end` now carries `rounds: RoundSummary[]` (start/target/par per round).
+- [ ] **Next: race screen** (replace `ComingNext` placeholder in `web/src/App.tsx`): TopHud, CurrentCard, ConnectionStrip
+  (+ REST search), PathTrail, MiniRoute (hover-expand), PlayersPanel, Feed. See Design reference › Layout.
+- [ ] Results screen, then game-end screen.
 
 Day 2 (server):
 - `shared/types.ts`: full Socket.IO contract (`ClientToServerEvents`, `ServerToClientEvents`, acks `{ok, error?}`,

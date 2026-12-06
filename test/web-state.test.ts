@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+import type { Entity, RoomState, RoundEnd, RoundStart, RoundYou } from "@sdr/shared/types";
+import { initialState, reducer, screenOf, secondsLeft, type Action, type State } from "../web/src/state";
+
+const A: Entity = { id: "Q1", name: "Start", kind: "Person", fame: 10 };
+const B: Entity = { id: "Q2", name: "Target", kind: "Film", fame: 10 };
+const room = (status: RoomState["status"], round = 0): RoomState => ({
+  code: "AB12",
+  hostId: "p1",
+  status,
+  round,
+  totalRounds: 5,
+  players: [{ id: "p1", name: "Riya", color: "#FF6FA8", connected: true, isHost: true, isBot: false, score: 0 }],
+});
+const start = (round = 1, endsAt = 100_000): RoundStart => ({
+  round, totalRounds: 5, start: A, target: B, par: 3, endsAt, serverNow: endsAt - 90_000, playing: true,
+});
+const you: RoundYou = { at: A, hops: 0, path: [A], neighbours: [], finished: false };
+const end = (round = 1): RoundEnd => ({
+  round, totalRounds: 5, shortest: { ids: ["Q1", "Q2"], names: ["Start", "Target"], rels: ["ACTED_IN"], len: 1 },
+  cypher: "MATCH …", routes: {}, scores: {}, nodes: {},
+});
+
+const run = (...actions: Action[]): State => actions.reduce(reducer, initialState);
+
+describe("web state", () => {
+  it("lands on the landing screen until joined", () => {
+    expect(screenOf(initialState)).toBe("landing");
+    expect(screenOf(run({ type: "room:state", payload: room("lobby") }))).toBe("landing"); // not joined yet
+  });
+
+  it("keeps room data that arrived before the join ack (the server sends it first)", () => {
+    const s = run(
+      { type: "room:state", payload: room("playing", 1) },
+      { type: "round:start", payload: start(), now: 10_000 },
+      { type: "round:you", payload: you },
+      { type: "joined", playerId: "p1", code: "AB12" },
+    );
+    expect(screenOf(s)).toBe("race");
+    expect(s.you?.at.id).toBe("Q1");
+  });
+
+  it("follows the room: lobby → race → results → final", () => {
+    let s = run({ type: "joined", playerId: "p1", code: "AB12" }, { type: "room:state", payload: room("lobby") });
+    expect(screenOf(s)).toBe("lobby");
+    s = reducer(reducer(s, { type: "room:state", payload: room("playing", 1) }), { type: "round:start", payload: start(), now: 10_000 });
+    expect(screenOf(s)).toBe("race");
+    s = reducer(reducer(s, { type: "round:end", payload: end() }), { type: "room:state", payload: room("results", 1) });
+    expect(screenOf(s)).toBe("results");
+    s = reducer(s, { type: "room:state", payload: room("ended", 1) });
+    expect(screenOf(s)).toBe("results"); // until game:end arrives
+    s = reducer(s, { type: "game:end", payload: { leaderboard: [], rounds: [] } });
+    expect(screenOf(s)).toBe("final");
+  });
+
+  it("round:start clears your position and others' positions, but a resync of the same round keeps them", () => {
+    let s = run(
+      { type: "joined", playerId: "p1", code: "AB12" },
+      { type: "round:start", payload: start(1, 100_000), now: 10_000 },
+      { type: "round:you", payload: { ...you, hops: 2 } },
+      { type: "round:position", payload: { playerId: "p2", at: A, hops: 1, finished: false } },
+    );
+    s = reducer(s, { type: "round:start", payload: start(1, 100_000), now: 12_000 }); // same round again (resync)
+    expect(s.you?.hops).toBe(2);
+    expect(s.positions.p2?.hops).toBe(1);
+    s = reducer(s, { type: "round:start", payload: start(2, 200_000), now: 120_000 });
+    expect(s.you).toBeNull();
+    expect(s.positions).toEqual({});
+  });
+
+  it("keeps a history of round results; a new game clears it", () => {
+    let s = run({ type: "round:end", payload: end(1) }, { type: "round:end", payload: end(2) }, { type: "round:end", payload: end(2) });
+    expect(s.history.map((h) => h.round)).toEqual([1, 2]);
+    s = reducer(s, { type: "round:start", payload: start(1, 999_000), now: 0 });
+    expect(s.history).toEqual([]);
+  });
+
+  it("caps the feed at 50", () => {
+    let s = initialState;
+    for (let i = 0; i < 60; i++) s = reducer(s, { type: "round:feed", payload: { text: `m${i}`, kind: "move" } });
+    expect(s.feed).toHaveLength(50);
+    expect(s.feed.at(-1)!.text).toBe("m59");
+  });
+
+  it("leaving resets everything but the connection", () => {
+    const s = run({ type: "connection", status: "online" }, { type: "joined", playerId: "p1", code: "AB12" }, { type: "left" });
+    expect(s).toEqual({ ...initialState, connection: "online" });
+  });
+
+  it("the timer uses the server clock, whatever the local clock says", () => {
+    // local clock is 5 s behind the server
+    const s = run({ type: "round:start", payload: { ...start(1, 100_000), serverNow: 10_000 }, now: 5_000 });
+    expect(secondsLeft(s.round!, 5_000)).toBe(90);
+    expect(secondsLeft(s.round!, 50_000)).toBe(45);
+    expect(secondsLeft(s.round!, 200_000)).toBe(0);
+  });
+});

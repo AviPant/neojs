@@ -12,6 +12,7 @@ import {
   type Pair,
   type PathResult,
   type RoundScore,
+  type RoundSummary,
 } from "@sdr/shared/types";
 import { pairKey, type PickOptions } from "./graph";
 
@@ -113,6 +114,8 @@ export class Game {
   private readonly inactive = new Set<string>();
   /** scores[r - 1][playerId] */
   private readonly scores: Record<string, RoundScore>[] = [];
+  /** every round started, in order */
+  private readonly played: RoundInfo[] = [];
 
   constructor(
     private readonly graph: GraphApi,
@@ -172,6 +175,7 @@ export class Game {
     this.phase = "round";
     this.usedPairs.add(pairKey(pair.start.id, pair.target.id));
     this.info = { round: next, pair, startedAt: now, endsAt: now + this.roundMs };
+    this.played.push(this.info);
     this.runs = new Map();
     for (const id of this.roster) if (!this.left.has(id)) this.runs.set(id, { path: [pair.start.id], finishedAt: null, hints: 0 });
     return { ok: true, info: this.info };
@@ -285,6 +289,11 @@ export class Game {
       hops: run.path.length - 1,
       finished: run.finishedAt !== null,
     };
+  }
+
+  /** What each round so far was: start, target, par. */
+  roundsPlayed(): RoundSummary[] {
+    return this.played.map((r) => ({ round: r.round, start: r.pair.start, target: r.pair.target, par: r.pair.par }));
   }
 
   totals(): Record<string, number> {

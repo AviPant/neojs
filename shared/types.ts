@@ -225,8 +225,17 @@ export interface RoundEnd {
   nextAt?: number;
 }
 
+export interface RoundSummary {
+  round: number;
+  start: Entity;
+  target: Entity;
+  par: number;
+}
+
 export interface GameEnd {
   leaderboard: LeaderboardEntry[];
+  /** what each round was, so the game-end screen can summarise it even after a refresh */
+  rounds: RoundSummary[];
 }
 
 export interface ClientToServerEvents {

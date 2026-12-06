@@ -12,6 +12,7 @@ import {
   type AckResult,
   type ClientToServerEvents,
   type ErrorCode,
+  type GameEnd,
   type RoomState,
   type RoomStatus,
   type RoundEnd,
@@ -344,7 +345,7 @@ export class Rooms {
       }
     } else if (room.lastEnd) {
       socket.emit("round:end", room.lastEnd);
-      if (room.status === "ended") socket.emit("game:end", { leaderboard: this.leaderboard(room) });
+      if (room.status === "ended") socket.emit("game:end", this.gameEnd(room));
     }
   }
 
@@ -456,7 +457,11 @@ export class Rooms {
     room.timer = null;
     room.status = "ended";
     this.broadcastState(room);
-    this.io.to(room.code).emit("game:end", { leaderboard: this.leaderboard(room) });
+    this.io.to(room.code).emit("game:end", this.gameEnd(room));
+  }
+
+  private gameEnd(room: Room): GameEnd {
+    return { leaderboard: this.leaderboard(room), rounds: room.game?.roundsPlayed() ?? [] };
   }
 
   private leaderboard(room: Room) {

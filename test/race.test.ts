@@ -110,6 +110,7 @@ describe("a full round with three players", () => {
     // One-round game: game over with a sorted leaderboard.
     const over = await cara!.waitFor("game:end");
     expect(over.leaderboard.map((e) => [e.name, e.total])).toEqual([["Alice", 267], ["Bob", 127], ["Cara", 0]]);
+    expect(over.rounds).toEqual([{ round: 1, start: s.start, target: s.target, par: s.par }]);
 
     // Privacy: round:you only ever went to the player it describes; positions never carry a route.
     const youCount = (p: FakePlayer) => p.events("round:you").length;
