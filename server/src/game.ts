@@ -9,6 +9,7 @@ import {
   type AckResult,
   type Entity,
   type Neighbour,
+  type NeighbourRel,
   type Pair,
   type PathResult,
   type RoundScore,
@@ -21,6 +22,7 @@ export interface GraphApi {
   getNode(id: string): Entity | undefined;
   isValidMove(from: string, to: string): boolean;
   neighbours(id: string, opts?: { q?: string; limit?: number }): Neighbour[];
+  relsBetween(from: string, to: string): NeighbourRel[];
   pickPair(opts?: PickOptions): Pair;
 }
 
@@ -91,6 +93,7 @@ export interface YouView {
   at: Entity;
   hops: number;
   path: Entity[];
+  links: NeighbourRel[][];
   neighbours: Neighbour[];
   finished: boolean;
 }
@@ -275,6 +278,7 @@ export class Game {
       at: this.graph.getNode(atId)!,
       hops: run.path.length - 1,
       path: run.path.map((p) => this.graph.getNode(p)!),
+      links: run.path.slice(1).map((to, i) => this.graph.relsBetween(run.path[i]!, to)),
       neighbours: run.finishedAt === null ? this.graph.neighbours(atId, { limit: neighbourLimit }) : [],
       finished: run.finishedAt !== null,
     };

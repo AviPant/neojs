@@ -23,6 +23,8 @@ RETURN [n IN nodes(p) | n.id] AS ids, [n IN nodes(p) | n.name] AS names,
        [x IN relationships(p) | type(x)] AS rels, length(p) AS len`,
   isValidMove: `MATCH (a:Entity {id: $from})-[r]-(b:Entity {id: $to})
 RETURN count(r) > 0 AS ok`,
+  relsBetween: `MATCH (a:Entity {id: $from})-[r]-(b:Entity {id: $to})
+RETURN type(r) AS rel, startNode(r) = a AS outgoing`,
   search: `MATCH (n:Entity)
 WHERE toLower(n.name) CONTAINS $q
 RETURN n.id AS id, n.name AS name, n.kind AS kind, n.fame AS fame
@@ -280,6 +282,14 @@ export class GameGraph {
     if (!this.hubs.length) return false;
     const r = this.conn.query(CYPHER.viaHub, { from, to, hubs: [...this.hubs] }).rows[0];
     return Number(r?.viaHub ?? 0) > 0;
+  }
+
+  /** The relationship(s) linking two nodes, seen from `from` (outgoing = from → to). [] if none. */
+  relsBetween(from: string, to: string): NeighbourRel[] {
+    if (from === to || !this.byId.has(from) || !this.byId.has(to)) return [];
+    return this.conn
+      .query(CYPHER.relsBetween, { from, to })
+      .rows.map((r) => ({ type: r.rel as RelType, outgoing: Boolean(r.outgoing) }));
   }
 
   /** True if an edge links the two nodes, in either direction. */

@@ -3,6 +3,7 @@ import { useGame } from "./game";
 import { screenOf } from "./state";
 import { Landing } from "./components/Landing";
 import { Lobby } from "./components/Lobby";
+import { Race } from "./components/race/Race";
 import { Brand, Card } from "./components/ui";
 
 export function App() {
@@ -26,7 +27,8 @@ export function App() {
       )}
       {screen === "landing" && <Landing />}
       {screen === "lobby" && <Lobby />}
-      {(screen === "race" || screen === "results" || screen === "final") && <ComingNext screen={screen} />}
+      {screen === "race" && <Race />}
+      {(screen === "results" || screen === "final") && <ComingNext screen={screen} />}
     </>
   );
 }

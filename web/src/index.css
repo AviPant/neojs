@@ -21,10 +21,20 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
+/* tall: screens with room for bigger type (laptops are usually ~650–750px of page) */
+@custom-variant tall (@media (min-height: 820px));
+/* short: very little height (small laptop with big display scaling) */
+@custom-variant short (@media (max-height: 640px));
+
 html,
 body,
 #root {
   height: 100%;
+}
+
+/* nothing may push the page sideways; wide things scroll inside their own strip */
+#root {
+  overflow-x: clip;
 }
 
 body {

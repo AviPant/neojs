@@ -192,6 +192,8 @@ export interface RoundYou {
   hops: number;
   /** your route so far, start first */
   path: Entity[];
+  /** links[i] = the relationship(s) between path[i] and path[i + 1] */
+  links: NeighbourRel[][];
   /** top neighbours of `at` (search the rest via REST ?q=) */
   neighbours: Neighbour[];
   finished: boolean;

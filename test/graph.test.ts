@@ -85,6 +85,17 @@ describe("isValidMove", () => {
   });
 });
 
+describe("relsBetween", () => {
+  const g = GameGraph.load(MINI);
+  it("gives the relationship(s) and direction seen from the first node", () => {
+    expect(g.relsBetween("P1", "T1")).toEqual([{ type: "OWNS", outgoing: true }]);
+    expect(g.relsBetween("T1", "P1")).toEqual([{ type: "OWNS", outgoing: false }]);
+    expect(g.relsBetween("F1", "P2").map((r) => r.type).sort()).toEqual(["ACTED_IN", "DIRECTED"]);
+    expect(g.relsBetween("P1", "P3")).toEqual([]);
+    expect(g.relsBetween("P1", "NOPE")).toEqual([]);
+  });
+});
+
 describe("shortestPath", () => {
   const g = GameGraph.load(MINI);
   it("finds hand-checked lengths", () => {

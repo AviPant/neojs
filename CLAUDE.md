@@ -278,9 +278,15 @@ commit → push → update this status.
   `web/src/session.ts` (`sessionStorage` `{code, token, name}`; per tab = per player). Screen is derived from state.
   `npm run dev` = `scripts/dev.mjs` (server :3000 + Vite :5173, proxy `/api` + `/socket.io`); `npm start` builds `web/dist` first.
   `game:end` now carries `rounds: RoundSummary[]` (start/target/par per round).
-- [ ] **Next: race screen** (replace `ComingNext` placeholder in `web/src/App.tsx`): TopHud, CurrentCard, ConnectionStrip
-  (+ REST search), PathTrail, MiniRoute (hover-expand), PlayersPanel, Feed. See Design reference › Layout.
-- [ ] Results screen, then game-end screen.
+- [x] Race screen (`web/src/components/race/`: Race.tsx = TopHud, RouteBar, PathTrail, CurrentCard, PlayersPanel, Feed;
+  ConnectionStrip.tsx with REST search over all neighbours; MiniRoute.tsx hover-expand SVG). `round:you` now carries
+  `links` (relationship per hop, `graph.relsBetween()`). lg+: exactly one screen tall, only the stage shrinks; checked in
+  headless Edge at 1024×560 … 1920×1000 (no sideways scroll, labels visible). 74 tests pass.
+- [ ] **Now: Hallmark redesign** (user installed the `hallmark` skill, chose full redesign, plan approved): theme **Arcade**
+  (ember/grille: aubergine ground, ember lead, acid-lime answer, Bungee display line, Chivo body, Silkscreen figures for
+  timer/hops/par, hard offset shadows). App scope; keep all wiring; `state.ts`/`game.tsx`/`session.ts` untouched.
+  Six player colours kept as data tokens (you = acid). Rewrite Design reference below when done. Before: 28 FAIL / 3 REFLEX.
+- [ ] Results screen, then game-end screen (in the new system).
 
 Day 2 (server):
 - `shared/types.ts`: full Socket.IO contract (`ClientToServerEvents`, `ServerToClientEvents`, acks `{ok, error?}`,

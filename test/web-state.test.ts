@@ -15,7 +15,7 @@ const room = (status: RoomState["status"], round = 0): RoomState => ({
 const start = (round = 1, endsAt = 100_000): RoundStart => ({
   round, totalRounds: 5, start: A, target: B, par: 3, endsAt, serverNow: endsAt - 90_000, playing: true,
 });
-const you: RoundYou = { at: A, hops: 0, path: [A], neighbours: [], finished: false };
+const you: RoundYou = { at: A, hops: 0, path: [A], links: [], neighbours: [], finished: false };
 const end = (round = 1): RoundEnd => ({
   round, totalRounds: 5, shortest: { ids: ["Q1", "Q2"], names: ["Start", "Target"], rels: ["ACTED_IN"], len: 1 },
   cypher: "MATCH …", routes: {}, scores: {}, nodes: {},

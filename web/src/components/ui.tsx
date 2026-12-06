@@ -31,12 +31,19 @@ const VARIANTS: Record<Variant, string> = {
   danger: "border border-line text-muted hover:border-pink hover:text-pink",
 };
 
-export function Button({ variant = "ghost", className = "", ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
+const SIZES = { md: "min-h-11 px-5 py-2.5", sm: "min-h-9 px-4 py-1.5 text-sm" };
+
+export function Button({
+  variant = "ghost",
+  size = "md",
+  className = "",
+  ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: keyof typeof SIZES }) {
   return (
     <button
       type="button"
       {...rest}
-      className={`min-h-11 rounded-xl px-5 py-2.5 transition-colors disabled:cursor-not-allowed ${VARIANTS[variant]} ${className}`}
+      className={`rounded-xl transition-colors disabled:cursor-not-allowed ${SIZES[size]} ${VARIANTS[variant]} ${className}`}
     />
   );
 }

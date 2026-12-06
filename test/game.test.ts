@@ -54,6 +54,8 @@ describe("Game: a round", () => {
     expect(g.undo("a", T0)).toEqual({ ok: false, error: "nothing_to_undo" });
     g.move("a", path[1]!, T0 + 1000);
     expect(g.view("a")!.hops).toBe(1);
+    expect(g.view("a")!.links).toEqual([graph.relsBetween(path[0]!, path[1]!)]);
+    expect(g.view("a")!.links[0]!.length).toBeGreaterThan(0);
     expect(g.undo("a", T0 + 2000)).toEqual({ ok: true });
     expect(g.view("a")!.at.id).toBe(path[0]);
     expect(g.view("a")!.hops).toBe(0);
@@ -171,7 +173,7 @@ describe("Game: a full game", () => {
   });
 
   it("reports no_pair instead of throwing when no pair can be found", () => {
-    const stub = { ...graph, getNode: graph.getNode.bind(graph), isValidMove: () => false, neighbours: () => [], pickPair: () => { throw new Error("none"); } };
+    const stub = { ...graph, getNode: graph.getNode.bind(graph), isValidMove: () => false, neighbours: () => [], relsBetween: () => [], pickPair: () => { throw new Error("none"); } };
     const g = new Game(stub, ["a"], { rng: mulberry32(1) });
     expect(g.startRound(T0)).toEqual({ ok: false, error: "no_pair" });
     expect(g.phase).toBe("idle");
