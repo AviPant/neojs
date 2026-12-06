@@ -216,6 +216,25 @@ Look: "quiz-show night". Background `#0D1330`, cards `#161D45`, borders `#2A3470
 text `#EEF0FA`, muted `#A9B0D6`, **you** `#C6F432` (lime), other players `#FF6FA8` / `#45D3FF` / `#FFB547`.
 Fonts: Space Grotesk (headings), Inter (body), JetBrains Mono (relationship labels, timer).
 Show the **Cypher query** on the results screen, so judges can see Relate doing the work.
+More player colours (5th/6th): `#B78CFF`, `#5EF0B0`, `#FF8A5B` (assigned by the server in join order).
+
+### Layout (GeoGuessr-inspired, our own branding)
+We borrow the *structure* of a GeoGuessr round (one full-screen stage, HUD around the edges, a mini-map in a
+corner, a results map with a points bar), never its name, logo, colours or art. Everything uses the colours/fonts above.
+- **Landing / Lobby:** centred card. Landing: name + "Create room", or code + "Join". Lobby: big room code with
+  copy-link (`/room/CODE` pre-fills the join code), player list (colour dot, host crown, online state), host's Start.
+- **Race (full viewport):**
+  - Top HUD: FROM → TO pills, par, round x/5, big mono timer in the centre.
+  - Under it: your path as a chain of pills with relationship labels.
+  - Centre: the entity you're on as a big card (name, kind, hops so far), with Undo.
+  - Bottom: connection strip, search box + horizontally scrolling neighbour cards (name, kind, relationship in mono).
+    Search hits `GET /api/node/:id/neighbours?q=` so it covers all neighbours, not just the top 40.
+  - Corner: "route so far" mini-graph (SVG) that expands on hover/focus.
+  - Right side panel: players (colour, where they are, hops, finished) and the live feed below it.
+- **Round result:** large route graph (react-force-graph-2d: shortest route in lime, each player's route in their
+  colour, start pinned left / target right), score-breakdown bar out of 300 (finish / par / speed, penalties),
+  the Cypher query with its parameters, the round table, "Next round in 10 s" countdown.
+- **Game end:** leaderboard with a top-3 podium + round-by-round table (pair, par, each player's points), host's "Play again".
 
 ---
 
