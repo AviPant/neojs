@@ -3,6 +3,7 @@ import { Database } from "@relate/relate";
 import {
   isKind,
   isRelType,
+  type Category,
   type Entity,
   type GraphJson,
   type Neighbour,
@@ -22,21 +23,49 @@ RETURN [n IN nodes(p) | n.id] AS ids, [n IN nodes(p) | n.name] AS names,
        [x IN relationships(p) | type(x)] AS rels, length(p) AS len`,
   isValidMove: `MATCH (a:Entity {id: $from})-[r]-(b:Entity {id: $to})
 RETURN count(r) > 0 AS ok`,
-  pool: `MATCH (n:Entity)
+} as const;
+
+/** Pool query for one rule. `where` comes only from code (PoolRule), never from users. */
+export function poolQuery(where: string): string {
+  return `MATCH (n:Entity)
+WHERE ${where}
 WITH n, COUNT { (n)--() } AS degree
 WHERE degree >= $minDegree
-RETURN n.id AS id, n.fame AS fame
+RETURN n.id AS id, n.kind AS kind, n.fame AS fame,
+       COUNT { (n)-[:PLAYS_FOR]->() } + COUNT { (n)-[:CAPTAIN_OF]->() } AS cricket,
+       COUNT { (n)-[:ACTED_IN]->() } + COUNT { (n)-[:DIRECTED]->() } AS cinema
 ORDER BY fame DESC, id ASC
-LIMIT $size`,
-} as const;
+LIMIT $limit`;
+}
+
+/** One slice of the pickPair pool: the top `limit` nodes by fame matching `where`. */
+export interface PoolRule {
+  label: string;
+  where: string;
+  limit: number;
+}
+
+const INDIA_NATIONAL_CRICKET_TEAM = "Q1143793";
+
+/** Fame isn't comparable across kinds (London has 300+ sitelinks, an IPL team ~25), so use quotas. */
+export const DEFAULT_POOL: readonly PoolRule[] = [
+  { label: "people", where: "n.kind = 'Person'", limit: 300 },
+  { label: "films", where: "n.kind = 'Film'", limit: 120 },
+  {
+    label: "teams", // IPL teams (linked to the league) + the India national team
+    where: `n.kind = 'Team' AND (n.id = '${INDIA_NATIONAL_CRICKET_TEAM}' OR COUNT { (n)-[:PLAYS_IN]->() } > 0)`,
+    limit: 50,
+  },
+  { label: "cities", where: "n.kind = 'City' AND n.country = 'IN'", limit: 30 },
+];
 
 const BATCH = 2000;
 export const MIN_PAR = 3;
 export const MAX_PAR = 5;
 
 export interface LoadOptions {
-  /** How many top-fame nodes pickPair draws from. Default 500. */
-  poolSize?: number;
+  /** Which nodes pickPair draws from. Default DEFAULT_POOL. */
+  pool?: readonly PoolRule[];
   /** Minimum degree for a pickPair candidate. Default 3. */
   minDegree?: number;
 }
@@ -46,9 +75,28 @@ export interface PickOptions {
   exclude?: ReadonlySet<string>;
   /** Random number generator in [0, 1). Default Math.random. */
   rng?: () => number;
+  /**
+   * true: start and target in different categories (e.g. cricketer → film).
+   * false: same category. Default: a coin flip, so about half the rounds cross.
+   */
+  cross?: boolean;
   maxTries?: number;
   minPar?: number;
   maxPar?: number;
+}
+
+function categoryOf(kind: string, cricket: number, cinema: number): Category {
+  switch (kind) {
+    case "Film":
+    case "Team":
+    case "City":
+      return kind;
+    case "Person":
+      if (cricket === 0 && cinema === 0) return "Person";
+      return cricket >= cinema ? "Cricketer" : "FilmPerson";
+    default:
+      return "Other";
+  }
 }
 
 /** Order-independent key for a start/target pair. */
@@ -62,10 +110,19 @@ export class GameGraph {
   private constructor(
     private readonly conn: Conn,
     private readonly byId: Map<string, Entity>,
-    /** pickPair candidates: top nodes by fame with enough neighbours */
-    readonly pool: readonly string[],
+    /** pickPair candidates (ids) with their category */
+    private readonly poolCategory: ReadonlyMap<string, Category>,
     readonly stats: { nodes: number; edges: number; ms: number },
-  ) {}
+  ) {
+    this.pool = [...poolCategory.keys()];
+  }
+
+  /** pickPair candidates: top nodes by fame per pool rule, each with enough neighbours */
+  readonly pool: readonly string[];
+
+  category(id: string): Category | undefined {
+    return this.poolCategory.get(id);
+  }
 
   /** Load a graph (path to graph.json, or the parsed object) into an in-memory Relate database. */
   static load(source: string | GraphJson, opts: LoadOptions = {}): GameGraph {
@@ -83,9 +140,10 @@ export class GameGraph {
         name: n.name,
         kind: n.kind,
         fame: Math.trunc(n.fame),
+        country: n.country ?? "", // never pass undefined to Relate
       }));
       conn.query(
-        "UNWIND $rows AS r CREATE (:Entity {id: r.id, name: r.name, kind: r.kind, fame: r.fame})",
+        "UNWIND $rows AS r CREATE (:Entity {id: r.id, name: r.name, kind: r.kind, fame: r.fame, country: r.country})",
         { rows },
       );
     }
@@ -109,12 +167,14 @@ export class GameGraph {
       }
     }
 
-    const pool = conn
-      .query(CYPHER.pool, {
+    const pool = new Map<string, Category>();
+    for (const rule of opts.pool ?? DEFAULT_POOL) {
+      const rows = conn.query(poolQuery(rule.where), {
         minDegree: Math.trunc(opts.minDegree ?? 3),
-        size: Math.trunc(opts.poolSize ?? 500),
-      })
-      .rows.map((r) => r.id as string);
+        limit: Math.trunc(rule.limit),
+      }).rows;
+      for (const r of rows) pool.set(r.id as string, categoryOf(r.kind as string, Number(r.cricket), Number(r.cinema)));
+    }
 
     const byId = new Map(data.nodes.map((n) => [n.id, n]));
     const ms = Math.round(performance.now() - t0);
@@ -182,24 +242,38 @@ export class GameGraph {
     return Boolean(r?.ok);
   }
 
-  /** Random start/target from the pool with MIN_PAR ≤ par ≤ MAX_PAR, not in `exclude`. */
+  /**
+   * Random start/target from the pool with MIN_PAR ≤ par ≤ MAX_PAR, not in `exclude`,
+   * crossing categories or not as asked. If the asked-for mix can't be found it falls back
+   * to the other one (a round must always start); `cross` on the result says which it got.
+   */
   pickPair(opts: PickOptions = {}): Pair {
     const rng = opts.rng ?? Math.random;
-    const maxTries = opts.maxTries ?? 50;
-    const minPar = opts.minPar ?? MIN_PAR;
-    const maxPar = opts.maxPar ?? MAX_PAR;
+    const cross = opts.cross ?? rng() < 0.5;
+    if (this.pool.length < 2) throw new Error("pickPair: pool has fewer than 2 nodes");
+    const pair = this.tryPick(cross, rng, opts) ?? this.tryPick(!cross, rng, opts);
+    if (pair) return pair;
+    const { minPar = MIN_PAR, maxPar = MAX_PAR, maxTries = 50 } = opts;
+    throw new Error(`pickPair: no pair with par ${minPar}-${maxPar} found in ${maxTries} tries`);
+  }
+
+  private tryPick(cross: boolean, rng: () => number, opts: PickOptions): Pair | null {
+    const { minPar = MIN_PAR, maxPar = MAX_PAR, maxTries = 50 } = opts;
     const pool = this.pool;
-    if (pool.length < 2) throw new Error("pickPair: pool has fewer than 2 nodes");
+    const pick = <T,>(xs: readonly T[]) => xs[Math.floor(rng() * xs.length)]!;
 
     for (let i = 0; i < maxTries; i++) {
-      const s = pool[Math.floor(rng() * pool.length)]!;
-      const t = pool[Math.floor(rng() * pool.length)]!;
-      if (s === t || opts.exclude?.has(pairKey(s, t))) continue;
+      const s = pick(pool);
+      const cat = this.poolCategory.get(s);
+      const targets = pool.filter((t) => t !== s && (this.poolCategory.get(t) !== cat) === cross);
+      if (!targets.length) continue;
+      const t = pick(targets);
+      if (opts.exclude?.has(pairKey(s, t))) continue;
       const path = this.shortestPath(s, t);
       if (!path || path.len < minPar || path.len > maxPar) continue;
-      return { start: this.byId.get(s)!, target: this.byId.get(t)!, par: path.len, path };
+      return { start: this.byId.get(s)!, target: this.byId.get(t)!, par: path.len, path, cross };
     }
-    throw new Error(`pickPair: no pair with par ${minPar}-${maxPar} found in ${maxTries} tries`);
+    return null;
   }
 }
 
@@ -211,6 +285,7 @@ function validate(data: GraphJson): void {
     if (ids.has(n.id)) throw new Error(`graph: duplicate node id ${n.id}`);
     if (!isKind(n.kind)) throw new Error(`graph: unknown kind "${n.kind}" on ${n.id}`);
     if (typeof n.fame !== "number" || !Number.isFinite(n.fame)) throw new Error(`graph: bad fame on ${n.id}`);
+    if (n.country !== undefined && typeof n.country !== "string") throw new Error(`graph: bad country on ${n.id}`);
     ids.add(n.id);
   }
   for (const e of data.edges) {

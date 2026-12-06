@@ -12,14 +12,18 @@ export function mulberry32(seed: number): () => number {
   };
 }
 
-/** n×n grid: shortest path between (r1,c1) and (r2,c2) = |r1-r2| + |c1-c2|. */
-export function gridGraph(n: number): GraphJson {
+/**
+ * n×n grid: shortest path between (r1,c1) and (r2,c2) = |r1-r2| + |c1-c2|.
+ * With `mixed`, even columns are Cities and odd columns Films (two categories).
+ */
+export function gridGraph(n: number, mixed = false): GraphJson {
   const id = (r: number, c: number) => `G${r}_${c}`;
   const nodes: Entity[] = [];
   const edges: GraphJson["edges"] = [];
   for (let r = 0; r < n; r++)
     for (let c = 0; c < n; c++) {
-      nodes.push({ id: id(r, c), name: `Cell ${r},${c}`, kind: "City", fame: 10 });
+      const kind = mixed && c % 2 ? "Film" : "City";
+      nodes.push({ id: id(r, c), name: `Cell ${r},${c}`, kind, fame: 10 });
       if (r + 1 < n) edges.push({ s: id(r, c), t: id(r + 1, c), type: "LOCATED_IN" });
       if (c + 1 < n) edges.push({ s: id(r, c), t: id(r, c + 1), type: "LOCATED_IN" });
     }

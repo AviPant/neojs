@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { GameGraph, pairKey } from "../server/src/graph";
+import { GameGraph, pairKey, type PoolRule } from "../server/src/graph";
 import type { GraphJson } from "@sdr/shared/types";
 import { cliqueGraph, gridGraph, mulberry32 } from "./helpers";
 
@@ -109,18 +109,31 @@ describe("shortestPath", () => {
 });
 
 describe("pickPair", () => {
-  const grid = GameGraph.load(gridGraph(6)); // corners have degree 2, so they're left out of the pool
+  const ALL: PoolRule[] = [{ label: "all", where: "true", limit: 500 }];
+  const grid = GameGraph.load(gridGraph(6), { pool: ALL }); // corners have degree 2, so they're left out of the pool
 
   it("pool only holds nodes with degree >= 3", () => {
     expect(grid.pool).toHaveLength(32);
     expect(grid.pool).not.toContain("G0_0");
   });
 
+  it("pool rules apply per kind with their own limits", () => {
+    const g = GameGraph.load(gridGraph(6, true), {
+      pool: [
+        { label: "films", where: "n.kind = 'Film'", limit: 5 },
+        { label: "cities", where: "n.kind = 'City'", limit: 3 },
+      ],
+    });
+    expect(g.pool).toHaveLength(8);
+    expect(g.pool.filter((id) => g.category(id) === "Film")).toHaveLength(5);
+    expect(g.pool.filter((id) => g.category(id) === "City")).toHaveLength(3);
+  });
+
   it("always returns par 3-5, and no repeats when excluding", () => {
     const rng = mulberry32(42);
     const used = new Set<string>();
     for (let i = 0; i < 30; i++) {
-      const p = grid.pickPair({ rng, exclude: used });
+      const p = grid.pickPair({ rng, exclude: used, cross: false });
       expect(p.par).toBeGreaterThanOrEqual(3);
       expect(p.par).toBeLessThanOrEqual(5);
       expect(p.path.len).toBe(p.par);
@@ -141,7 +154,41 @@ describe("pickPair", () => {
   });
 
   it("throws when no pair qualifies", () => {
-    const k = GameGraph.load(cliqueGraph(6));
-    expect(() => k.pickPair({ rng: mulberry32(1), maxTries: 20 })).toThrow(/no pair/);
+    const k = GameGraph.load(cliqueGraph(6), { pool: ALL });
+    expect(() => k.pickPair({ rng: mulberry32(1), maxTries: 20 })).toThrow(/pair with par/);
+  });
+
+  describe("category mix", () => {
+    const mixed = GameGraph.load(gridGraph(7, true), { pool: ALL });
+
+    it("cross: true gives different categories, cross: false the same", () => {
+      const rng = mulberry32(3);
+      for (let i = 0; i < 15; i++) {
+        const a = mixed.pickPair({ rng, cross: true });
+        expect(mixed.category(a.start.id)).not.toBe(mixed.category(a.target.id));
+        expect(a.cross).toBe(true);
+        const b = mixed.pickPair({ rng, cross: false });
+        expect(mixed.category(b.start.id)).toBe(mixed.category(b.target.id));
+        expect(b.cross).toBe(false);
+      }
+    });
+
+    it("falls back to a same-category pair when a cross pair is impossible", () => {
+      const p = grid.pickPair({ rng: mulberry32(5), cross: true }); // grid is all Cities
+      expect(p.cross).toBe(false);
+      expect(p.par).toBeGreaterThanOrEqual(3);
+    });
+
+    it("by default about half the rounds cross categories", () => {
+      const rng = mulberry32(99);
+      let crossed = 0;
+      for (let i = 0; i < 60; i++) {
+        const p = mixed.pickPair({ rng });
+        expect(p.cross).toBe(mixed.category(p.start.id) !== mixed.category(p.target.id));
+        if (p.cross) crossed++;
+      }
+      expect(crossed).toBeGreaterThan(18);
+      expect(crossed).toBeLessThan(42);
+    });
   });
 });

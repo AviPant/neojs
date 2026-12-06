@@ -46,7 +46,12 @@ export interface Entity {
   kind: Kind;
   /** Number of Wikipedia sitelinks (popularity). */
   fame: number;
+  /** ISO 3166-1 alpha-2 country code. Set for cities only, e.g. "IN". */
+  country?: string;
 }
+
+/** Category used to mix up rounds (e.g. a cricketer → a film). */
+export type Category = "Film" | "FilmPerson" | "Cricketer" | "Person" | "Team" | "City" | "Other";
 
 /** One stored edge. Stored once, traversed undirected. */
 export interface GraphEdge {
@@ -85,4 +90,6 @@ export interface Pair {
   target: Entity;
   par: number;
   path: PathResult;
+  /** true if start and target are in different categories */
+  cross: boolean;
 }

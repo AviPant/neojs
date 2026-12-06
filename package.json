@@ -22,7 +22,8 @@
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "dev": "echo \"dev: wired up on Day 2-3\"",
-    "start": "echo \"start: wired up on Day 2-3\""
+    "start": "echo \"start: wired up on Day 2-3\"",
+    "data:report": "tsx scripts/graph-report.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
