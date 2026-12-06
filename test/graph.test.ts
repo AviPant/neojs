@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { GameGraph, pairKey, type PoolRule } from "../server/src/graph";
 import type { GraphJson } from "@sdr/shared/types";
-import { cliqueGraph, gridGraph, mulberry32 } from "./helpers";
+import { adjacency, cliqueGraph, gridGraph, mulberry32, onSomeShortestPath } from "./helpers";
 
 const MINI = "test/fixtures/mini.json";
 const mini = JSON.parse(readFileSync(MINI, "utf8")) as GraphJson;
@@ -156,6 +156,46 @@ describe("pickPair", () => {
   it("throws when no pair qualifies", () => {
     const k = GameGraph.load(cliqueGraph(6), { pool: ALL });
     expect(() => k.pickPair({ rng: mulberry32(1), maxTries: 20 })).toThrow(/pair with par/);
+  });
+
+  describe("hub rule", () => {
+    it("viaHub is true if ANY shortest route has a hub as a middle stop", () => {
+      const g = GameGraph.load(MINI, { hubDegree: 3 }); // Team One (4 links) is a hub
+      expect(g.hubs).toEqual(["T1"]);
+      expect(g.viaHub("P1", "C1")).toBe(true); // only route: P1-T1-S1-C1
+      expect(g.viaHub("P1", "P3")).toBe(true); // two routes, one through T1
+      expect(g.viaHub("P2", "P3")).toBe(false); // P2-F2-P3
+      expect(g.viaHub("T1", "C1")).toBe(false); // hub as an endpoint doesn't count
+    });
+
+    // 7×7 grid (max 4 links per cell) plus a hub H with 6 links to the edges of the grid.
+    const withHub = gridGraph(7);
+    withHub.nodes.push({ id: "H", name: "Hub", kind: "City", fame: 10 });
+    for (const c of ["G0_0", "G0_6", "G6_0", "G6_6", "G0_3", "G6_3"]) withHub.edges.push({ s: c, t: "H", type: "LOCATED_IN" });
+    const adjH = adjacency(withHub);
+    const NOT_H: PoolRule[] = [{ label: "all but H", where: "n.id <> 'H'", limit: 500 }];
+
+    it("pickPair never returns a pair whose shortest routes can pass through a hub", () => {
+      const g = GameGraph.load(withHub, { pool: NOT_H, hubDegree: 5 });
+      expect(g.hubs).toEqual(["H"]);
+      const rng = mulberry32(8);
+      for (let i = 0; i < 40; i++) {
+        const p = g.pickPair({ rng, cross: false });
+        expect(onSomeShortestPath(adjH, p.start.id, p.target.id, "H"), `${p.start.id}->${p.target.id}`).toBe(false);
+      }
+    });
+
+    it("without the rule, some picks do go through the hub (so the test above means something)", () => {
+      const g = GameGraph.load(withHub, { pool: NOT_H, hubDegree: Infinity });
+      expect(g.hubs).toEqual([]);
+      const rng = mulberry32(8);
+      let via = 0;
+      for (let i = 0; i < 40; i++) {
+        const p = g.pickPair({ rng, cross: false });
+        if (onSomeShortestPath(adjH, p.start.id, p.target.id, "H")) via++;
+      }
+      expect(via).toBeGreaterThan(0);
+    });
   });
 
   describe("category mix", () => {

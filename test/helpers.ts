@@ -53,6 +53,25 @@ export function adjacency(g: GraphJson): Map<string, string[]> {
   return adj;
 }
 
+/** Hop distance from `from` to every reachable node (plain BFS). */
+export function bfsAll(adj: Map<string, string[]>, from: string): Map<string, number> {
+  const dist = new Map<string, number>([[from, 0]]);
+  const queue = [from];
+  for (let i = 0; i < queue.length; i++)
+    for (const nb of adj.get(queue[i]!) ?? [])
+      if (!dist.has(nb)) (dist.set(nb, dist.get(queue[i]!)! + 1), queue.push(nb));
+  return dist;
+}
+
+/** True if `via` (not an endpoint) lies on at least one shortest path from → to. Independent of Relate. */
+export function onSomeShortestPath(adj: Map<string, string[]>, from: string, to: string, via: string): boolean {
+  if (via === from || via === to) return false;
+  const a = bfsAll(adj, from);
+  const b = bfsAll(adj, to);
+  const d = a.get(to);
+  return d !== undefined && a.has(via) && b.has(via) && a.get(via)! + b.get(via)! === d;
+}
+
 /** Plain BFS, independent of Relate. Returns hop count or null. */
 export function bfsDistance(adj: Map<string, string[]>, from: string, to: string): number | null {
   const dist = new Map<string, number>([[from, 0]]);

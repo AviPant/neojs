@@ -23,7 +23,18 @@ RETURN [n IN nodes(p) | n.id] AS ids, [n IN nodes(p) | n.name] AS names,
        [x IN relationships(p) | type(x)] AS rels, length(p) AS len`,
   isValidMove: `MATCH (a:Entity {id: $from})-[r]-(b:Entity {id: $to})
 RETURN count(r) > 0 AS ok`,
+  hubs: `MATCH (n:Entity)
+WITH n, COUNT { (n)--() } AS degree
+WHERE degree > $hubDegree
+RETURN n.id AS id`,
+  /** Does ANY shortest route pass through a hub (as a middle stop)? */
+  viaHub: `MATCH p = allShortestPaths((a:Entity {id: $from})-[*..6]-(b:Entity {id: $to}))
+WITH p, any(n IN nodes(p) WHERE n.id IN $hubs AND n.id <> $from AND n.id <> $to) AS via
+RETURN count(p) AS paths, sum(CASE WHEN via THEN 1 ELSE 0 END) AS viaHub`,
 } as const;
+
+const CRICKET = "COUNT { (n)-[:PLAYS_FOR]->() } + COUNT { (n)-[:CAPTAIN_OF]->() }";
+const CINEMA = "COUNT { (n)-[:ACTED_IN]->() } + COUNT { (n)-[:DIRECTED]->() }";
 
 /** Pool query for one rule. `where` comes only from code (PoolRule), never from users. */
 export function poolQuery(where: string): string {
@@ -32,8 +43,8 @@ WHERE ${where}
 WITH n, COUNT { (n)--() } AS degree
 WHERE degree >= $minDegree
 RETURN n.id AS id, n.kind AS kind, n.fame AS fame,
-       COUNT { (n)-[:PLAYS_FOR]->() } + COUNT { (n)-[:CAPTAIN_OF]->() } AS cricket,
-       COUNT { (n)-[:ACTED_IN]->() } + COUNT { (n)-[:DIRECTED]->() } AS cinema
+       ${CRICKET} AS cricket,
+       ${CINEMA} AS cinema
 ORDER BY fame DESC, id ASC
 LIMIT $limit`;
 }
@@ -49,7 +60,9 @@ const INDIA_NATIONAL_CRICKET_TEAM = "Q1143793";
 
 /** Fame isn't comparable across kinds (London has 300+ sitelinks, an IPL team ~25), so use quotas. */
 export const DEFAULT_POOL: readonly PoolRule[] = [
-  { label: "people", where: "n.kind = 'Person'", limit: 300 },
+  // People are split, or actors (more sitelinks) would crowd out cricketers. Matches categoryOf().
+  { label: "film people", where: `n.kind = 'Person' AND ${CINEMA} > ${CRICKET}`, limit: 180 },
+  { label: "cricketers", where: `n.kind = 'Person' AND ${CRICKET} > 0 AND ${CRICKET} >= ${CINEMA}`, limit: 120 },
   { label: "films", where: "n.kind = 'Film'", limit: 120 },
   {
     label: "teams", // IPL teams (linked to the league) + the India national team
@@ -68,6 +81,11 @@ export interface LoadOptions {
   pool?: readonly PoolRule[];
   /** Minimum degree for a pickPair candidate. Default 3. */
   minDegree?: number;
+  /**
+   * Nodes with more links than this are hubs (e.g. Mumbai, India national cricket team).
+   * pickPair rejects a pair if any shortest route passes through a hub. Default 150; Infinity = off.
+   */
+  hubDegree?: number;
 }
 
 export interface PickOptions {
@@ -112,6 +130,8 @@ export class GameGraph {
     private readonly byId: Map<string, Entity>,
     /** pickPair candidates (ids) with their category */
     private readonly poolCategory: ReadonlyMap<string, Category>,
+    /** ids of hub nodes that no picked pair's shortest routes may pass through */
+    readonly hubs: readonly string[],
     readonly stats: { nodes: number; edges: number; ms: number },
   ) {
     this.pool = [...poolCategory.keys()];
@@ -176,9 +196,14 @@ export class GameGraph {
       for (const r of rows) pool.set(r.id as string, categoryOf(r.kind as string, Number(r.cricket), Number(r.cinema)));
     }
 
+    const hubDegree = opts.hubDegree ?? 150;
+    const hubs = Number.isFinite(hubDegree)
+      ? conn.query(CYPHER.hubs, { hubDegree: Math.trunc(hubDegree) }).rows.map((r) => r.id as string)
+      : [];
+
     const byId = new Map(data.nodes.map((n) => [n.id, n]));
     const ms = Math.round(performance.now() - t0);
-    return new GameGraph(conn, byId, pool, { nodes: data.nodes.length, edges: data.edges.length, ms });
+    return new GameGraph(conn, byId, pool, hubs, { nodes: data.nodes.length, edges: data.edges.length, ms });
   }
 
   getNode(id: string): Entity | undefined {
@@ -235,6 +260,13 @@ export class GameGraph {
     };
   }
 
+  /** True if any shortest route from → to passes through a hub (start/target themselves don't count). */
+  viaHub(from: string, to: string): boolean {
+    if (!this.hubs.length) return false;
+    const r = this.conn.query(CYPHER.viaHub, { from, to, hubs: [...this.hubs] }).rows[0];
+    return Number(r?.viaHub ?? 0) > 0;
+  }
+
   /** True if an edge links the two nodes, in either direction. */
   isValidMove(from: string, to: string): boolean {
     if (from === to || !this.byId.has(from) || !this.byId.has(to)) return false;
@@ -271,6 +303,7 @@ export class GameGraph {
       if (opts.exclude?.has(pairKey(s, t))) continue;
       const path = this.shortestPath(s, t);
       if (!path || path.len < minPar || path.len > maxPar) continue;
+      if (this.viaHub(s, t)) continue; // too easy: "everyone was born in Mumbai"
       return { start: this.byId.get(s)!, target: this.byId.get(t)!, par: path.len, path, cross };
     }
     return null;
