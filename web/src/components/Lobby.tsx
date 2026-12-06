@@ -1,7 +1,15 @@
 import { useState } from "react";
-import { MAX_PLAYERS } from "@sdr/shared/types";
+import { MAX_PLAYERS, ROUND_MS } from "@sdr/shared/types";
 import { useGame } from "../game";
-import { Avatar, Brand, Button, Card, Crown } from "./ui";
+import { Brand, Button, Crown, Swatch, Well, playerColor } from "./ui";
+
+/** The scoring rules as a menu: what you do, what it's worth. */
+const POINTS = [
+  { what: "Reach the target", figure: "100", unit: null },
+  { what: "Match par", figure: "+100", unit: null },
+  { what: "Speed, by time left", figure: "+100", unit: "at most" },
+  { what: "Each hop over par", figure: "−20", unit: null },
+] as const;
 
 export function Lobby() {
   const { state, actions } = useGame();
@@ -32,57 +40,67 @@ export function Lobby() {
 
   return (
     <div className="flex min-h-full flex-col">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-6 py-4">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-rule px-4 py-3 sm:px-8">
         <Brand />
-        <Button variant="danger" onClick={() => void actions.leave()}>
+        <Button size="sm" onClick={() => void actions.leave()}>
           Leave room
         </Button>
       </header>
+      <h1 className="sr-only">Room {room.code}</h1>
 
-      <main className="mx-auto grid w-full max-w-5xl flex-1 content-center gap-6 px-4 py-10 md:grid-cols-[1.1fr_1fr]">
-        <Card className="flex flex-col gap-6 p-6 sm:p-8">
-          <div>
-            <p className="text-xs tracking-widest text-muted">ROOM CODE</p>
-            <p className="mt-2 font-mono text-6xl font-bold tracking-[0.25em] text-lime" aria-label={`Room code ${room.code.split("").join(" ")}`}>
+      <main className="mx-auto grid w-full max-w-6xl flex-1 content-center gap-8 px-4 py-10 sm:px-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+        <div className="flex min-w-0 flex-col gap-8">
+          <div className="well crt flex flex-col gap-4 p-6 sm:p-8">
+            <p className="text-sm font-bold text-ink-2">Room code</p>
+            <p className="figure text-accent-2 text-[4.3rem] leading-none sm:text-[5.16rem]" aria-label={`Room code ${room.code.split("").join(" ")}`}>
               {room.code}
             </p>
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              <Button onClick={copy}>{copied ? "Link copied" : "Copy invite link"}</Button>
-              <span className="truncate font-mono text-xs text-muted">{link}</span>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3">
+              <Button variant="quiet" onClick={copy}>
+                {copied ? "Link copied" : "Copy invite link"}
+              </Button>
+              <span className="min-w-0 truncate text-sm text-muted">{link}</span>
             </div>
           </div>
 
-          <div className="rounded-xl bg-night p-4 text-sm text-soft">
-            <h2 className="mb-2 font-display text-base font-bold text-ink">How it works</h2>
-            <ul className="flex list-disc flex-col gap-1.5 pl-5">
-              <li>{room.totalRounds} rounds of 90 seconds. Everyone gets the same start and target.</li>
-              <li>Hop to anything directly connected to where you are. Undo is allowed, but the clock keeps running.</li>
-              <li>Finish: 100 · match par: +100 · each hop over par: −20 · up to +100 for speed.</li>
-              <li>Others see where you are, never the route you're planning.</li>
-            </ul>
-          </div>
-        </Card>
+          <section aria-labelledby="points-head" className="flex flex-col gap-3">
+            <h2 id="points-head" className="text-2xl">
+              How points work
+            </h2>
+            <p className="text-ink-2">
+              {room.totalRounds} rounds, {ROUND_MS / 1000} seconds each. Undo is free, but the clock keeps running.
+            </p>
+            <dl className="mt-1">
+              {POINTS.map((p) => (
+                <div key={p.what} className="flex items-end justify-between gap-4 border-t border-rule py-2 last:border-b">
+                  <dt className="pb-1 font-black">{p.what}</dt>
+                  <dd className="flex items-end gap-2">
+                    {p.unit && <span className="pb-1 text-sm font-bold text-ink-2">{p.unit}</span>}
+                    <span className={`figure text-figure ${p.figure.startsWith("−") ? "text-accent" : "text-accent-2"}`}>{p.figure}</span>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        </div>
 
-        <Card className="flex flex-col gap-4 p-6 sm:p-8">
+        <Well label="Players" className="flex min-w-0 flex-col gap-4 self-start p-6 sm:p-8">
           <div className="flex items-baseline justify-between">
-            <h2 className="font-display text-xl font-bold">Players</h2>
-            <span className="text-sm text-muted">
-              {room.players.length} / {MAX_PLAYERS}
+            <h2 className="text-2xl">Players</h2>
+            <span className="text-sm font-bold text-ink-2">
+              {room.players.length} of {MAX_PLAYERS}
             </span>
           </div>
-          <ul className="flex flex-col gap-2.5">
+          <ul>
             {room.players.map((p) => (
-              <li
-                key={p.id}
-                className={`flex items-center gap-3 rounded-xl border p-3 ${p.id === meId ? "border-lime bg-[#1F2A2A]" : "border-line bg-card2"}`}
-              >
-                <Avatar name={p.name} color={p.color} />
+              <li key={p.id} className="flex items-center gap-3 border-t border-rule py-3 last:border-b">
+                <Swatch name={p.name} color={playerColor(p.color, p.id === meId)} />
                 <span className="min-w-0 flex-1">
-                  <strong className="block truncate">
+                  <strong className="block truncate font-black">
                     {p.name}
-                    {p.id === meId && <span className="ml-1.5 font-normal text-muted">(you)</span>}
+                    {p.id === meId && <span className="ml-1.5 font-normal text-ink-2">(you)</span>}
                   </strong>
-                  <span className={`text-xs ${p.connected ? "text-muted" : "text-amber"}`}>
+                  <span className={`text-sm ${p.connected ? "text-muted" : "font-bold text-accent"}`}>
                     {p.connected ? (p.isHost ? "Host" : "Ready") : "Reconnecting…"}
                   </span>
                 </span>
@@ -91,18 +109,18 @@ export function Lobby() {
             ))}
           </ul>
 
-          <div className="mt-auto pt-2">
+          <div className="pt-2">
             {isHost ? (
-              <Button variant="primary" className="w-full text-lg" onClick={start} disabled={starting}>
+              <Button variant="primary" className="min-h-12 w-full text-lg" onClick={start} disabled={starting} aria-busy={starting}>
                 {starting ? "Starting…" : room.players.length === 1 ? "Start solo game" : "Start game"}
               </Button>
             ) : (
-              <p className="rounded-xl border border-dashed border-line2 p-4 text-center text-muted">
+              <p className="text-ink-2" role="status">
                 Waiting for <strong className="text-ink">{host?.name ?? "the host"}</strong> to start the game…
               </p>
             )}
           </div>
-        </Card>
+        </Well>
       </main>
     </div>
   );

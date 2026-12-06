@@ -68,16 +68,16 @@ export function ConnectionStrip({ at, target, top, visited, disabled, onMove, on
   const searching = dq !== "";
 
   return (
-    <section aria-label="Connections" className="shrink-0 border-t border-line bg-deep/80 px-4 pb-2 pt-2.5 sm:px-6">
+    <section aria-label="Connections" className="shrink-0 border-t-2 border-rule bg-paper-2 px-4 pb-1 pt-2.5 sm:px-6">
       {/* one line from sm up (the note truncates), so the strip's height never changes */}
       <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 sm:flex-nowrap">
-        <h2 className="shrink-0 font-display text-lg font-bold">Where next?</h2>
-        <span className="min-w-0 flex-1 truncate text-sm text-muted">
+        <h2 className="shrink-0 text-lg">Where next?</h2>
+        <span className="min-w-0 flex-1 truncate text-sm text-ink-2" role="status">
           {searching
             ? loading && !found
               ? "Searching…"
-              : `${list.length} match${list.length === 1 ? "" : "es"} for "${dq}"`
-            : `${top.length} best-known connections. Search to see all.`}
+              : `${list.length} match${list.length === 1 ? "" : "es"} for “${dq}”`
+            : <>{top.length} best-known connections.<span className="hidden sm:inline"> Search to see all.</span></>}
         </span>
         <label htmlFor="conn-search" className="sr-only">
           Search all connections of {at.name}
@@ -91,15 +91,16 @@ export function ConnectionStrip({ at, target, top, visited, disabled, onMove, on
             if (e.key === "Enter" && list[0] && !disabled) onMove(list[0].id);
             if (e.key === "Escape") setQ("");
           }}
-          placeholder="Search connections…  ( / )"
+          placeholder="Search connections (press /)"
           autoComplete="off"
-          className="w-full rounded-xl border border-line bg-night px-4 py-2 outline-none focus:border-lime sm:w-72 sm:shrink-0"
+          className="field w-full sm:w-72 sm:shrink-0"
         />
       </div>
 
-      <div ref={strip} className="scroll-thin flex snap-x gap-3 overflow-x-auto pb-2 pt-1">
+      {/* room above and beside each tile for the hover lift and its offset shadow */}
+      <div ref={strip} className="scroll-thin flex snap-x gap-3 overflow-x-auto px-1 pb-3 pt-1.5">
         {list.length === 0 && (
-          <p className="py-6 text-muted">{searching ? "No connection by that name. Try fewer letters." : "No connections from here."}</p>
+          <p className="py-6 text-ink-2">{searching ? "No connection by that name. Try fewer letters." : "No connections from here."}</p>
         )}
         {list.map((n) => {
           const isTarget = n.id === target.id;
@@ -109,20 +110,18 @@ export function ConnectionStrip({ at, target, top, visited, disabled, onMove, on
               type="button"
               disabled={disabled}
               onClick={() => onMove(n.id)}
-              className={`group flex w-48 shrink-0 snap-start flex-col gap-1.5 rounded-2xl border p-3 text-left transition-all
-                ${isTarget ? "border-pink bg-[#2A1E4A] shadow-[0_0_30px_-8px_#FF6FA8]" : "border-line bg-card2 hover:-translate-y-0.5 hover:border-lime"}
-                disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0`}
+              className={`tile flex w-48 shrink-0 snap-start flex-col gap-1.5 p-3 text-left ${isTarget ? "tile--lit" : ""}`}
             >
               <span className="flex items-center justify-between gap-2">
-                <KindBadge kind={n.kind} />
+                {isTarget ? <span className="tag border-accent-ink text-accent-ink">{n.kind}</span> : <KindBadge kind={n.kind} />}
                 {isTarget ? (
-                  <span className="rounded-full bg-pink px-2 py-0.5 text-[11px] font-bold text-night">TARGET</span>
+                  <strong className="text-sm">Target</strong>
                 ) : visited.has(n.id) ? (
-                  <span className="text-[11px] text-muted">visited</span>
+                  <span className="text-xs text-muted">visited</span>
                 ) : null}
               </span>
-              <strong className="line-clamp-2 min-h-[2.5em] leading-tight">{n.name}</strong>
-              <span className="truncate font-mono text-[11px] uppercase tracking-wide text-sky">{relsPhrase(n.rels)}</span>
+              <strong className="line-clamp-2 leading-tight font-black">{n.name}</strong>
+              <span className={`truncate text-xs font-bold ${isTarget ? "text-accent-ink" : "text-ink-2"}`}>{relsPhrase(n.rels)}</span>
             </button>
           );
         })}

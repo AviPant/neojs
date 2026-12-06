@@ -4,7 +4,7 @@ import { useGame, type Result } from "../../game";
 import { formatClock, useNow } from "../../hooks";
 import { relsPhrase } from "../../rels";
 import { secondsLeft } from "../../state";
-import { Avatar, Button, KindBadge, Logo, YOU_COLOR } from "../ui";
+import { Brand, Button, KindBadge, Logo, Swatch, Well, playerColor } from "../ui";
 import { ConnectionStrip } from "./ConnectionStrip";
 import { MiniRoute } from "./MiniRoute";
 
@@ -35,24 +35,29 @@ export function Race() {
   return (
     // lg+: exactly one screen tall (only the stage shrinks); smaller screens scroll as a normal page.
     <div className="flex min-h-full w-full flex-col lg:h-dvh lg:min-h-[540px]">
-      <TopHud code={room.code} round={round.round} total={round.totalRounds} left={left} />
-      <RouteBar start={round.start} target={round.target} par={round.par} />
-      {you && <PathTrail path={you.path} links={you.links} target={round.target} finished={you.finished} />}
+      <TopBar code={room.code} round={round.round} total={round.totalRounds} left={left} />
+      <ScoreLine
+        start={round.start}
+        target={round.target}
+        par={round.par}
+        path={you?.path}
+        links={you?.links}
+        hops={you?.hops}
+        finished={you?.finished ?? false}
+      />
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {/* the stage: the card centred, the mini-map in its own corner slot so they never overlap */}
-          <div className="relative flex min-h-0 flex-1 items-center gap-4 px-4 py-4 short:py-2 tall:py-6">
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 opacity-40"
-              style={{ backgroundImage: "radial-gradient(#2A3470 1px, transparent 1px)", backgroundSize: "28px 28px" }}
-            />
+          {/* the stage: where you are and the route map, grouped and centred (the map docks to the card's right) */}
+          <div className="flex min-h-0 flex-1 items-center justify-center px-4 py-4 short:py-2 sm:px-6 tall:py-6">
+            <div className="flex w-full min-w-0 max-w-4xl items-end justify-center gap-4">
             <div className="flex min-w-0 flex-1 justify-center">
               {!round.playing ? (
                 <Spectating target={round.target} />
               ) : !you ? (
-                <p className="text-muted">Getting your position…</p>
+                <p className="text-ink-2" role="status">
+                  Getting your position…
+                </p>
               ) : (
                 <CurrentCard
                   at={you.at}
@@ -74,6 +79,7 @@ export function Race() {
                 </div>
               </div>
             )}
+            </div>
           </div>
 
           {you && round.playing && !you.finished && (
@@ -89,7 +95,7 @@ export function Race() {
           )}
         </div>
 
-        <aside className="scroll-thin flex w-full flex-col gap-4 border-line p-4 lg:w-80 lg:overflow-y-auto lg:border-l">
+        <aside className="scroll-thin flex w-full flex-col gap-4 border-rule p-4 lg:w-80 lg:overflow-y-auto lg:border-l-2">
           <PlayersPanel players={room.players} meId={meId} />
           <Feed players={room.players} meId={meId} />
         </aside>
@@ -98,81 +104,108 @@ export function Race() {
   );
 }
 
-function TopHud({ code, round, total, left }: { code: string; round: number; total: number; left: number }) {
-  const urgent = left <= 10;
-  const warn = left <= 20;
+function TopBar({ code, round, total, left }: { code: string; round: number; total: number; left: number }) {
+  // the clock: acid while there's time, ember from 20 s, a lit ember block for the last 10 (a state change, not a loop)
+  const tone = left <= 10 ? "bg-accent text-accent-ink" : left <= 20 ? "text-accent" : "text-accent-2";
   return (
-    <header className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-line px-4 py-2 short:py-1.5 sm:px-6 tall:py-3">
+    <header className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 border-b-2 border-rule px-4 py-2 short:py-1 sm:px-6">
       <div className="flex min-w-0 items-center gap-3">
-        <Logo />
-        <span className="hidden font-display text-lg font-bold lg:inline">Six Degrees Race</span>
-        <span className="hidden rounded-full border border-line px-2.5 py-1 font-mono text-xs text-sky sm:inline">Room {code}</span>
+        <span className="hidden lg:inline">
+          <Brand />
+        </span>
+        <span className="lg:hidden">
+          <Logo />
+        </span>
+        <span className="tag hidden sm:inline-flex">Room {code}</span>
       </div>
-      <div
-        role="timer"
-        aria-label={`${left} seconds left`}
-        className={`rounded-xl border px-4 py-0.5 font-mono text-2xl font-bold tabular-nums sm:text-3xl tall:text-4xl
-          ${urgent ? "animate-pulse border-pink text-pink" : warn ? "border-amber text-amber" : "border-line text-lime"}`}
-      >
+      <div role="timer" aria-label={`${left} seconds left`} className={`figure rounded-card px-3 py-1 text-5xl short:text-4xl ${tone}`}>
         {formatClock(left)}
       </div>
-      <div className="text-right text-sm text-muted">
-        Round <strong className="text-ink">{round}</strong> of {total}
-      </div>
+      <p className="text-right text-sm font-bold whitespace-nowrap text-ink-2">
+        Round {round} of {total}
+      </p>
     </header>
   );
 }
 
-function RouteBar({ start, target, par }: { start: Entity; target: Entity; par: number }) {
-  return (
-    <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 border-b border-line bg-card px-4 py-2 short:py-1.5 tall:py-3">
-      <span className="text-[11px] tracking-widest text-muted">FROM</span>
-      <span className="rounded-xl border-2 border-lime bg-night px-3 py-1 font-display text-base font-bold tall:text-lg">{start.name}</span>
-      <svg aria-hidden="true" width="56" height="14" viewBox="0 0 56 14">
-        <line x1="2" y1="7" x2="46" y2="7" stroke="#4A5596" strokeWidth="2" strokeDasharray="5 5" />
-        <path d="M44 2 L52 7 L44 12" fill="none" stroke="#4A5596" strokeWidth="2" />
-      </svg>
-      <span className="text-[11px] tracking-widest text-muted">TO</span>
-      <span className="rounded-xl border-2 border-pink bg-night px-3 py-1 font-display text-base font-bold tall:text-lg">{target.name}</span>
-      <span className="font-display text-base">
-        Par <strong className="text-lime">{par} hops</strong>
-      </span>
-    </div>
-  );
+interface ScoreLineProps {
+  start: Entity;
+  target: Entity;
+  par: number;
+  path?: Entity[];
+  links?: NeighbourRel[][];
+  hops?: number;
+  finished: boolean;
 }
 
-function PathTrail({ path, links, target, finished }: { path: Entity[]; links: NeighbourRel[][]; target: Entity; finished: boolean }) {
-  // Keep the newest hop in view when the path is longer than the screen.
-  const nav = useRef<HTMLElement>(null);
+/** The signature: your route as a score line. From, each hop with how it connects, to; your hops against par. */
+function ScoreLine({ start, target, par, path, links, hops, finished }: ScoreLineProps) {
+  const trail = useRef<HTMLOListElement>(null);
+  const stops = path ?? [start];
+  // keep the newest hop in view when the route is longer than the band
   useEffect(() => {
-    const el = nav.current;
-    if (el) el.scrollTo({ left: el.scrollWidth, behavior: "smooth" });
-  }, [path.length, finished]);
+    const el = trail.current;
+    if (!el) return;
+    // instant, not smooth: the newest stop must be in view at once, and again whenever the band
+    // changes size (rotating a phone, resizing the window)
+    const toEnd = () => (el.scrollLeft = el.scrollWidth);
+    toEnd();
+    const ro = new ResizeObserver(toEnd);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [stops.length, finished]);
+
   return (
-    <nav ref={nav} aria-label="Your path" className="scroll-thin flex items-center gap-2 overflow-x-auto border-b border-line px-4 py-2 sm:px-6">
-      <span className="shrink-0 text-[11px] tracking-widest text-muted">
-        YOUR PATH · {path.length - 1} HOP{path.length === 2 ? "" : "S"}
-      </span>
-      {path.map((p, i) => {
-        const here = i === path.length - 1;
-        return (
-          <span key={`${p.id}-${i}`} className="flex shrink-0 items-center gap-2">
-            {i > 0 && <span className="font-mono text-[10px] uppercase text-lime">— {relsPhrase(links[i - 1])} →</span>}
-            <span
-              className={`rounded-lg px-2.5 py-1 text-sm font-semibold ${here && !finished ? "bg-lime text-night" : here ? "bg-pink text-night" : "border border-lime/60"}`}
-            >
-              {p.name}
+    <section aria-label="Your route" className="crt flex flex-wrap items-center gap-x-5 gap-y-2 border-b-2 border-rule bg-paper-2 px-4 py-2 sm:flex-nowrap sm:px-6">
+      {/* one line: the route, then (after a bar rule) your hops against par. Full width on phones, figures below. */}
+      <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
+        <span className="shrink-0 text-xs font-bold text-muted">from</span>
+        <ol ref={trail} className="scroll-thin flex min-w-0 items-center gap-2 overflow-x-auto py-1">
+          {stops.map((p, i) => {
+            const here = i === stops.length - 1;
+            const atTarget = finished && here;
+            const cls = atTarget
+              ? "border-ink bg-accent text-accent-ink"
+              : here && path
+                ? "border-accent-2 bg-accent-2 text-accent-ink"
+                : i === 0
+                  ? "border-accent-2"
+                  : "border-rule bg-paper-3";
+            return (
+              <li key={`${p.id}-${i}`} className="flex shrink-0 items-center gap-2">
+                {i > 0 && <span className="text-xs font-bold text-ink-2">{relsPhrase(links?.[i - 1])}</span>}
+                <span className={`rounded-card border-2 px-2.5 py-1 text-sm font-black whitespace-nowrap ${cls}`} aria-current={here ? "step" : undefined}>
+                  {p.name}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+        {!finished && (
+          <>
+            {/* the distance still to bridge */}
+            <span aria-hidden="true" className="w-6 shrink-0 border-t-2 border-dashed border-muted" />
+            <span className="shrink-0 text-xs font-bold text-muted">to</span>
+            <span className="shrink-0 rounded-card border-2 border-ink bg-accent px-2.5 py-1 text-sm font-black whitespace-nowrap text-accent-ink">
+              {target.name}
             </span>
-          </span>
-        );
-      })}
-      {!finished && (
-        <span className="flex shrink-0 items-center gap-2">
-          <span className="font-mono text-[10px] text-muted">→ ? →</span>
-          <span className="rounded-lg border border-pink px-2.5 py-1 text-sm font-semibold">{target.name}</span>
-        </span>
-      )}
-    </nav>
+          </>
+        )}
+      </div>
+
+      <dl className="flex shrink-0 items-end gap-5 sm:border-l-2 sm:border-rule sm:pl-5">
+        {hops !== undefined && (
+          <div className="flex flex-row-reverse items-end gap-2">
+            <dt className="pb-0.5 text-sm font-bold">hops</dt>
+            <dd className="figure text-figure text-accent-2">{hops}</dd>
+          </div>
+        )}
+        <div className="flex flex-row-reverse items-end gap-2">
+          <dt className="pb-0.5 text-sm font-bold">par</dt>
+          <dd className="figure text-figure text-accent">{par}</dd>
+        </div>
+      </dl>
+    </section>
   );
 }
 
@@ -192,36 +225,33 @@ function CurrentCard({ at, arrivedBy, hops, par, target, finished, timeUp, canUn
   if (finished) {
     const over = hops - par;
     return (
-      <div className="relative w-full max-w-xl rounded-3xl border-2 border-pink bg-card px-6 py-5 text-center short:py-3 shadow-[0_0_80px_-20px_#FF6FA8] tall:py-8">
-        <p className="text-xs tracking-widest text-pink">YOU MADE IT</p>
-        <h2 className="mt-1 font-display text-3xl font-bold leading-tight sm:text-4xl short:text-2xl tall:text-5xl">{target.name}</h2>
-        <p className="mt-3 text-lg short:mt-1">
-          {hops} hops ·{" "}
-          {over === 0 ? <strong className="text-lime">matched par!</strong> : <span className="text-amber">{over} over par</span>}
+      <div className="w-full rounded-card border-2 border-accent bg-paper-2 px-6 py-5 short:py-3 tall:py-8">
+        <h2 className="text-3xl short:text-2xl tall:text-4xl">You reached {target.name}</h2>
+        <p className="mt-3 text-lg font-bold short:mt-1">
+          {hops} hops, {over === 0 ? <span className="text-accent-2">matching par.</span> : <span className="text-accent">{over} over par.</span>}
         </p>
-        <p className="mt-3 text-sm text-muted">Waiting for the others. The round ends when everyone's done or time runs out.</p>
+        <p className="mt-2 text-sm text-ink-2">Waiting for the others. The round ends when everyone’s done or time runs out.</p>
       </div>
     );
   }
   return (
-    <div className="relative w-full max-w-xl rounded-3xl border-2 border-lime bg-card px-6 py-5 text-center short:py-3 shadow-[0_0_80px_-24px_#C6F432] tall:py-8">
-      <p className="text-xs tracking-widest text-muted">{hops === 0 ? "YOU START AT" : "YOU'RE AT"}</p>
-      <h2 className="mt-1 font-display text-3xl font-bold leading-tight sm:text-4xl short:text-2xl tall:text-5xl">{at.name}</h2>
-      <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+    <div className="w-full rounded-card border-2 border-accent-2 bg-paper-2 px-6 py-5 short:py-3 tall:py-8">
+      <h2 className="max-w-none text-2xl sm:text-4xl lg:text-5xl short:text-2xl short:sm:text-2xl short:lg:text-3xl">{at.name}</h2>
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-3 short:mt-2">
         <KindBadge kind={at.kind} />
-        {arrivedBy && <span className="font-mono text-[11px] uppercase text-lime">via {relsPhrase(arrivedBy)}</span>}
-      </div>
-      <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 short:mt-2 tall:mt-6">
-        <p className="text-soft">
-          {hops} hop{hops === 1 ? "" : "s"} · par {par} · heading for <strong className="text-pink">{target.name}</strong>
-        </p>
-        {timeUp ? (
-          <p className="font-display text-lg font-bold text-pink">Time's up!</p>
-        ) : (
-          <Button size="sm" onClick={onUndo} disabled={!canUndo}>
-            ↶ Undo
-          </Button>
-        )}
+        <span className="text-sm text-ink-2">
+          {hops === 0 ? "Your start." : <>Arrived by <strong className="text-ink">{relsPhrase(arrivedBy)}</strong>.</>} Heading for{" "}
+          <strong className="text-accent">{target.name}</strong>.
+        </span>
+        <span className="ml-auto">
+          {timeUp ? (
+            <strong className="text-lg text-accent">Time’s up.</strong>
+          ) : (
+            <Button size="sm" onClick={onUndo} disabled={!canUndo}>
+              Undo last hop
+            </Button>
+          )}
+        </span>
       </div>
     </div>
   );
@@ -229,11 +259,10 @@ function CurrentCard({ at, arrivedBy, hops, par, target, finished, timeUp, canUn
 
 function Spectating({ target }: { target: Entity }) {
   return (
-    <div className="relative max-w-md rounded-3xl border border-line bg-card p-8 text-center">
-      <p className="text-xs tracking-widest text-muted">WATCHING</p>
-      <h2 className="mt-2 font-display text-3xl font-bold">You joined mid-round</h2>
-      <p className="mt-3 text-soft">
-        Watch the others race to <strong className="text-pink">{target.name}</strong>. You'll play from the next round.
+    <div className="max-w-md rounded-card border-2 border-rule bg-paper-2 p-6">
+      <h2 className="text-2xl">You joined mid-round</h2>
+      <p className="mt-3 text-ink-2">
+        Watch the others race to <strong className="text-ink">{target.name}</strong>. You’ll play from the next round.
       </p>
     </div>
   );
@@ -243,35 +272,34 @@ function PlayersPanel({ players, meId }: { players: PlayerInfo[]; meId: string }
   const { state } = useGame();
   const round = state.round!;
   return (
-    <section className="rounded-2xl border border-line bg-card p-4">
-      <h2 className="mb-3 font-display text-lg font-bold">The race</h2>
-      <ul className="flex flex-col gap-2.5">
+    <Well label="The race" className="p-4">
+      <h2 className="mb-2 text-lg">The race</h2>
+      <ul>
         {players.map((p) => {
           const me = p.id === meId;
           const pos = me && state.you ? state.you : state.positions[p.id];
           const at = pos?.at ?? round.start;
-          const color = me ? YOU_COLOR : p.color;
           return (
-            <li key={p.id} className={`flex items-center gap-3 rounded-xl border p-2.5 ${me ? "border-lime bg-[#1F2A2A]" : "border-line bg-card2"}`}>
-              <Avatar name={p.name} color={color} size={34} />
+            <li key={p.id} className="flex items-center gap-3 border-t border-rule py-2.5">
+              <Swatch name={p.name} color={playerColor(p.color, me)} size={28} />
               <span className="min-w-0 flex-1">
-                <strong className="block truncate">
+                <strong className="block truncate font-black">
                   {me ? "You" : p.name}
-                  {!p.connected && <span className="ml-1.5 text-xs font-normal text-amber">offline</span>}
+                  {!p.connected && <span className="ml-1.5 text-xs font-bold text-accent">offline</span>}
                 </strong>
-                <span className="block truncate text-xs text-muted">
-                  {pos?.finished ? <span className="text-lime">Finished ✓</span> : `at ${at.name}`}
+                <span className="block truncate text-xs text-ink-2">
+                  {pos?.finished ? <strong className="text-accent-2">Finished</strong> : `at ${at.name}`}
                 </span>
               </span>
               <span className="text-right">
-                <strong className="block font-mono text-lg leading-none">{pos?.hops ?? 0}</strong>
-                <span className="text-[11px] text-muted">hops</span>
+                <strong className="block text-xl leading-none font-black tabular-nums">{pos?.hops ?? 0}</strong>
+                <span className="text-xs text-muted">hops</span>
               </span>
             </li>
           );
         })}
       </ul>
-    </section>
+    </Well>
   );
 }
 
@@ -279,31 +307,30 @@ function Feed({ players, meId }: { players: PlayerInfo[]; meId: string }) {
   const { state } = useGame();
   const items = state.feed.slice(-12).reverse();
   return (
-    <section className="rounded-2xl border border-line bg-card p-4">
-      <h2 className="mb-3 font-display text-base font-bold">Just now</h2>
+    <Well label="Just now" className="p-4">
+      <h2 className="mb-2 text-lg">Just now</h2>
       {items.length === 0 ? (
-        <p className="text-sm text-muted">Moves will show up here.</p>
+        <p className="text-sm text-ink-2">Moves show up here as they happen.</p>
       ) : (
-        <ul aria-live="polite" className="flex flex-col gap-2 text-sm">
+        <ul aria-live="polite" className="flex flex-col gap-1.5 text-sm">
           {items.map((f) => {
             const p = f.playerId ? players.find((x) => x.id === f.playerId) : undefined;
-            const color = p ? (p.id === meId ? YOU_COLOR : p.color) : undefined;
             if (p && f.text.startsWith(p.name))
               return (
-                <li key={f.id} className={f.kind === "finish" ? "font-semibold" : ""}>
-                  <strong style={{ color }}>{p.id === meId ? "You" : p.name}</strong>
+                <li key={f.id} className={f.kind === "finish" ? "font-bold" : ""}>
+                  <strong style={{ color: playerColor(p.color, p.id === meId) }}>{p.id === meId ? "You" : p.name}</strong>
                   {f.text.slice(p.name.length)}
                 </li>
               );
             return (
-              <li key={f.id} className="text-muted">
+              <li key={f.id} className="text-ink-2">
                 {f.text}
               </li>
             );
           })}
         </ul>
       )}
-      <p className="mt-3 text-xs text-muted">Everyone sees where others are, not which way they're heading.</p>
-    </section>
+      <p className="mt-3 border-t border-rule pt-2 text-xs text-muted">Everyone sees where the others are, never their route.</p>
+    </Well>
   );
 }

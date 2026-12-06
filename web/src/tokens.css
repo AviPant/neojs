@@ -1,0 +1,49 @@
+/* Arcade (Hallmark scaffold), split for Tailwind 4: everything that should be a utility lives in @theme static
+   (bg-paper, text-ink, font-display, rounded-card, shadow-card…); spacing, timing and layers stay in :root. */
+@theme static {
+  /* no stock framework palette, sizes or radii: only the tokens below exist as utilities */
+  --color-*: initial;
+  --text-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+
+  --color-paper: oklch(14% 0.04 312); --color-paper-2: oklch(18.5% 0.042 312); --color-paper-3: oklch(23% 0.045 312);
+  --color-ink: oklch(95% 0.014 315); --color-ink-2: oklch(87% 0.018 315); --color-muted: oklch(71% 0.024 315);
+  --color-rule: oklch(34% 0.05 312);
+  --color-accent: oklch(66% 0.215 40); --color-accent-2: oklch(88% 0.195 115); --color-accent-ink: oklch(14% 0.04 312);
+  --color-focus: oklch(88% 0.195 115);
+  --color-crt-r: oklch(63% 0.24 25); --color-crt-g: oklch(80% 0.25 140); --color-crt-b: oklch(60% 0.24 265); --color-crt-c: oklch(78% 0.14 200); --color-shade: oklch(8% 0.02 315);
+  --color-error: oklch(72% 0.15 27); --color-success: oklch(76% 0.13 150);
+
+  /* players are data, not decoration: one colour each, assigned by the server in join order ("p1"…"p6").
+     You are always the acid ink; these stay clear of ember (the lead) and acid (you). */
+  --color-p1: oklch(74% 0.17 355); --color-p2: oklch(82% 0.14 165); --color-p3: oklch(80% 0.12 222);
+  --color-p4: oklch(83% 0.14 82); --color-p5: oklch(73% 0.15 298); --color-p6: oklch(70% 0.14 255);
+
+  --font-display: "Bungee", "Impact", sans-serif; --font-body: "Chivo", ui-sans-serif, sans-serif; --font-outlier: "Silkscreen", monospace;
+  --font-code: ui-monospace, "Cascadia Mono", Menlo, monospace;
+
+  /* 1.2 ratio from a 16px body (app scope), plus the figure size Silkscreen needs (40px and up) */
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.2rem; --text-xl: 1.44rem; --text-2xl: 1.728rem;
+  --text-3xl: 2.074rem; --text-4xl: 2.488rem; --text-5xl: 2.986rem;
+  --text-figure: 2.5rem;
+  --text-display-s: 1.44rem; --text-display: 1.728rem; --text-section: 1.2rem; --text-title: 1rem; --text-lead: 1rem;
+
+  --radius-card: 4px; --radius-pill: 0;
+  --shadow-card: 6px 6px 0 var(--color-accent-2);
+  --shadow-lift: 7px 7px 0 var(--color-accent-2);
+  --shadow-press: 2px 2px 0 var(--color-accent-2);
+  --shadow-tile: 4px 4px 0 var(--color-accent-2);
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+:root {
+  color-scheme: dark;
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
+  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
+  --container: 1440px; --gutter: 64px; --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
+  --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
+  --rule-hair: 1px; --rule-bar: 2px;
+  --tracking-display: 0; --display-weight: 400;
+}

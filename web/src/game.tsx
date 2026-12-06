@@ -144,7 +144,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       {children}
       <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
         {toastText && (
-          <div className="rounded-xl border border-line bg-card2 px-4 py-3 text-sm shadow-lg shadow-black/40">{toastText}</div>
+          <div className="rounded-card border-2 border-ink bg-paper-3 px-4 py-3 text-sm font-bold shadow-card">{toastText}</div>
         )}
       </div>
     </GameContext.Provider>

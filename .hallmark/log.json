@@ -1,0 +1,24 @@
+[
+ {
+  "shape": "app screen",
+  "theme": "arcade",
+  "axes": "dark/pixel/chromatic-ember",
+  "hero": "none (app)",
+  "nav": "top bar: wordmark, room, the clock",
+  "footer": "credit line",
+  "imagery": "none",
+  "photos": [],
+  "entry": "landing display line + sample route",
+  "fingerprint": "ember/grille",
+  "sections": [
+   "landing",
+   "lobby",
+   "race"
+  ],
+  "signature": "the route as a score line, hops against par in Silkscreen",
+  "waived": [],
+  "prompt": "redesign web/ (Six Degrees Race, multiplayer graph race game)",
+  "date": "2026-12-06",
+  "mode": "build"
+ }
+]

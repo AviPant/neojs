@@ -153,7 +153,7 @@ export type RoomStatus = "lobby" | "playing" | "results" | "ended";
 export interface PlayerInfo {
   id: string;
   name: string;
-  /** hex colour, assigned in join order */
+  /** colour slot "p1"…"p6", assigned in join order; the web app maps it to a palette token */
   color: string;
   connected: boolean;
   isHost: boolean;

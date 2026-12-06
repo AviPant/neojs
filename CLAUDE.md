@@ -211,28 +211,46 @@ REST (Express): `GET /api/health`, `GET /api/node/:id/neighbours?q=&limit=`, `GE
 
 ## Design reference
 
-Mockup (race screen + results screen): https://claude.ai/artifact/9fnvviPzCNGQJ2UGdNeKFE
-Look: "quiz-show night". Background `#0D1330`, cards `#161D45`, borders `#2A3470`,
-text `#EEF0FA`, muted `#A9B0D6`, **you** `#C6F432` (lime), other players `#FF6FA8` / `#45D3FF` / `#FFB547`.
-Fonts: Space Grotesk (headings), Inter (body), JetBrains Mono (relationship labels, timer).
+**System: Hallmark "Arcade" theme** (redesigned with the `hallmark` skill; it replaced the earlier "quiz-show night"
+look and its mockup). The tokens are the only source of colour and type: `web/src/tokens.css` (`@theme static`, so each is
+a Tailwind utility: `bg-paper`, `text-ink`, `text-accent`, `font-display`, `rounded-card`, `shadow-card`…) and the
+materials in `web/src/index.css` (`.press`, `.press--quiet`, `.press--small`, `.tile`, `.tile--lit`, `.well`, `.crt`,
+`.display`/`.split`, `.figure`, `.field`, `.tag`, `.link`). `web/src/base.css` is Hallmark's base layer.
+- Ground: aubergine `paper` / `paper-2` / `paper-3`, lilac-white `ink` / `ink-2`, `muted`, `rule`.
+- Two inks: **ember** `accent` leads (primary button, the target, warnings, par) and **acid** `accent-2` answers
+  (**you**, focus ring, the offset shadow on pressables, your hops). Never a third ink on controls or figures.
+- Players are data: server assigns slots `p1`…`p6` in join order; `playerColor(slot, isMe)` in `components/ui.tsx` maps
+  them to `--color-p1…p6`; you are always acid.
+- Type: **Bungee** (uppercase) only for the wordmark and one display line per screen (`.display.split` = RGB split);
+  **Chivo** for everything else (heads 900, sentence case); **Silkscreen** (`.figure`) only for figures at 40px+ (clock,
+  hops, par, room code, points). Code (the Cypher query) uses `font-code` (system monospace).
+- Surfaces: 2px bar rules, 4px radius, square tags and inputs, hard zero-blur offset shadows, never blur or glow.
+  Pressables move away from the shadow on hover and slam into it on press (reduced-motion: no movement).
+- Floor rules we keep (Hallmark): no colour/font literals outside tokens; no uppercase or letter-spaced labels or
+  eyebrows; no middle-dot strings; no em/en dashes in copy; curly apostrophes; `transition` names its properties
+  (never `all`); every animation has a reduced-motion fallback; `:focus-visible` on everything interactive.
+  Check with `node ~/.claude/skills/hallmark/scripts/sloplint.mjs web/src web/index.html --genre playful --scope app`
+  (render tier: set `HALLMARK_PUPPETEER` to a folder with `puppeteer-core`, `CHROME_PATH` to Edge, add `--render --url`).
 Show the **Cypher query** on the results screen, so judges can see Relate doing the work.
-More player colours (5th/6th): `#B78CFF`, `#5EF0B0`, `#FF8A5B` (assigned by the server in join order).
 
-### Layout (GeoGuessr-inspired, our own branding)
+### Layout (GeoGuessr-inspired structure, our own branding)
 We borrow the *structure* of a GeoGuessr round (one full-screen stage, HUD around the edges, a mini-map in a
-corner, a results map with a points bar), never its name, logo, colours or art. Everything uses the colours/fonts above.
-- **Landing / Lobby:** centred card. Landing: name + "Create room", or code + "Join". Lobby: big room code with
-  copy-link (`/room/CODE` pre-fills the join code), player list (colour dot, host crown, online state), host's Start.
-- **Race (full viewport):**
-  - Top HUD: FROM → TO pills, par, round x/5, big mono timer in the centre.
-  - Under it: your path as a chain of pills with relationship labels.
-  - Centre: the entity you're on as a big card (name, kind, hops so far), with Undo.
-  - Bottom: connection strip, search box + horizontally scrolling neighbour cards (name, kind, relationship in mono).
-    Search hits `GET /api/node/:id/neighbours?q=` so it covers all neighbours, not just the top 40.
+corner, a results map with a points bar), never its name, logo, colours or art.
+- **Landing:** left: "Fewest hops wins" display line, one sentence, and a real sample route (Shah Rukh Khan, owns,
+  Kolkata Knight Riders, home ground, Eden Gardens: checked in the graph) as the score line. Right: a well with name,
+  "Create room", and join with a 4-character code (`/room/CODE` pre-fills it and makes Join the primary).
+- **Lobby:** room code in Silkscreen + copy invite link; "How points work" as a menu (Silkscreen figures on hairlines);
+  players as rows (square swatch, host crown, online state), host's Start (ember press button).
+- **Race (full viewport; lg+ exactly one screen tall, only the stage shrinks):**
+  - Top bar: wordmark, room tag, the clock in Silkscreen (acid; ember from 20 s; a lit ember block for the last 10).
+  - **Score line** (the signature): from, each hop with its relationship, to (ember); your hops (acid) vs par (ember).
+  - Centre: the entity you're on (Chivo 900), its kind, "Arrived by …", Undo.
+  - Bottom: connection strip, search box + horizontally scrolling tiles (kind, name, relationship); the target is the
+    one lit ember tile. Search hits `GET /api/node/:id/neighbours?q=` so it covers all neighbours, not just the top 40.
   - Corner: "route so far" mini-graph (SVG) that expands on hover/focus.
   - Right side panel: players (colour, where they are, hops, finished) and the live feed below it.
-- **Round result:** large route graph (react-force-graph-2d: shortest route in lime, each player's route in their
-  colour, start pinned left / target right), score-breakdown bar out of 300 (finish / par / speed, penalties),
+- **Round result:** large route graph (react-force-graph-2d: shortest route in ember, your route in acid, each other
+  player's route in their colour, start pinned left / target right; canvas colours read from the CSS tokens), score-breakdown bar out of 300 (finish / par / speed, penalties),
   the Cypher query with its parameters, the round table, "Next round in 10 s" countdown.
 - **Game end:** leaderboard with a top-3 podium + round-by-round table (pair, par, each player's points), host's "Play again".
 
@@ -282,11 +300,12 @@ commit → push → update this status.
   ConnectionStrip.tsx with REST search over all neighbours; MiniRoute.tsx hover-expand SVG). `round:you` now carries
   `links` (relationship per hop, `graph.relsBetween()`). lg+: exactly one screen tall, only the stage shrinks; checked in
   headless Edge at 1024×560 … 1920×1000 (no sideways scroll, labels visible). 74 tests pass.
-- [ ] **Now: Hallmark redesign** (user installed the `hallmark` skill, chose full redesign, plan approved): theme **Arcade**
-  (ember/grille: aubergine ground, ember lead, acid-lime answer, Bungee display line, Chivo body, Silkscreen figures for
-  timer/hops/par, hard offset shadows). App scope; keep all wiring; `state.ts`/`game.tsx`/`session.ts` untouched.
-  Six player colours kept as data tokens (you = acid). Rewrite Design reference below when done. Before: 28 FAIL / 3 REFLEX.
-- [ ] Results screen, then game-end screen (in the new system).
+- [x] Hallmark redesign, theme **Arcade** (see Design reference). Landing, lobby, race rebuilt; wiring untouched.
+  `web/src/tokens.css` + `base.css` (Hallmark scaffold) + materials in `index.css` (stamp on line 1). Server now sends
+  player colour **slots** `p1`…`p6` (`rooms.ts` COLORS), mapped by `playerColor()`. sloplint (render + kept): 28 FAIL / 4 REFLEX
+  → 0 / 0 / 0 WARN; fresh-context finish review: 8 findings, 7 resolved, 1 partial. `.hallmark/` keeps the log + salt
+  (screenshots are git-ignored). 74 tests pass. Note: Vite's watcher can miss `sed -i` edits on Windows; use the Edit tool or touch the file.
+- [ ] **Now: Results screen**, then game-end screen (in the Arcade system; Cypher block in `font-code`).
 
 Day 2 (server):
 - `shared/types.ts`: full Socket.IO contract (`ClientToServerEvents`, `ServerToClientEvents`, acks `{ok, error?}`,

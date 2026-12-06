@@ -54,7 +54,8 @@ type IO = Server<ClientToServerEvents, ServerToClientEvents, Record<string, neve
 type Sock = Socket<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
 
 /** Player colours in join order ("you" is always lime on your own screen). */
-const COLORS = ["#FF6FA8", "#45D3FF", "#FFB547", "#B78CFF", "#5EF0B0", "#FF8A5B"];
+/** Player colour slots in join order; the web app maps each to a palette token (--color-p1 … --color-p6). */
+const COLORS = ["p1", "p2", "p3", "p4", "p5", "p6"];
 /** No 0/O or 1/I, so codes are easy to read out loud. */
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
