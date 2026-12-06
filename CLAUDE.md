@@ -253,7 +253,7 @@ Functionality **25** · Usefulness **20** · Documentation **15** · Creativity 
 Current status: **Day 2 in progress.** Order: types → game.ts → rooms.ts → index.ts (plan approved).
 - [x] Socket.IO contract in `shared/types.ts` (+ `room:leave`, approved). Deps added: express, socket.io, socket.io-client (dev), @types/express (dev).
   `ws` nested in socket.io-client is pinned to ^8.23.1 via `overrides` in package.json (security advisory).
-- [ ] `server/src/game.ts` (pure logic, injected clock) + `test/scoring.test.ts`, `test/game.test.ts`
+- [x] `server/src/game.ts`: `Game` class (startRound, move, undo, roundDone, endRound, view, position, leaderboard) + `scoreRound()`. Tests: `test/scoring.test.ts`, `test/game.test.ts` (54 tests total pass).
 - [ ] `server/src/rooms.ts` (codes, join/leave, host handover, reconnect by token, 60 s grace)
 - [ ] `server/src/index.ts` (`createServer(opts)`, REST, Socket.IO) + `test/race.test.ts` (3 fake players; generous timing margins)
 
