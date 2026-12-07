@@ -4,5 +4,7 @@ dist/
 *.log
 scripts/.cache/
 *.rl
+# the game store is committed (built by npm run data:build); its temp file during a build is not
+!data/six-degrees.rl
 store/
 .DS_Store

@@ -6,7 +6,7 @@ import { heatOf } from "../server/src/game";
 import { GameGraph } from "../server/src/graph";
 import { FakePlayer, startTestServer, type TestServer } from "./harness";
 
-const graph = GameGraph.load("data/graph.json");
+const graph = GameGraph.open("data/six-degrees.rl");
 const R = 90_000;
 
 let server: TestServer;

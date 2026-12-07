@@ -10,7 +10,7 @@
     "url": "https://github.com/AviPant/neojs.git"
   },
   "engines": {
-    "node": ">=18"
+    "node": "^20.19.0 || >=22.12.0"
   },
   "workspaces": [
     "shared",
@@ -18,13 +18,14 @@
     "web"
   ],
   "scripts": {
-    "data": "tsx scripts/fetch-wikidata.ts",
+    "data": "tsx scripts/fetch-wikidata.ts && npm run data:build",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit",
     "dev": "node scripts/dev.mjs",
     "start": "npm run build && tsx server/src/index.ts",
     "data:report": "tsx scripts/graph-report.ts",
-    "build": "npm run build -w @sdr/web"
+    "build": "npm run build -w @sdr/web",
+    "data:build": "tsx scripts/build-store.ts"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",

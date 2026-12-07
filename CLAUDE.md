@@ -59,7 +59,7 @@ It moves every 3–5 seconds so humans can compete. Its reasoning appears in the
 
 | Part | Choice |
 |---|---|
-| Language | TypeScript everywhere, Node.js 18+ |
+| Language | TypeScript everywhere, Node.js 20.19+ or 22.12+ (Vite 8 needs it; `engines` says so) |
 | Graph DB | **Relate**, npm package `@relate/relate`, embedded in the server |
 | Server | Express (REST) + Socket.IO (real-time) |
 | Dev runner | `tsx` |
@@ -75,7 +75,9 @@ six-degrees-race/
 ├─ README.md
 ├─ LICENSE                 MIT
 ├─ .env.example            LLM_BASE_URL, LLM_API_KEY, LLM_MODEL, PORT
-├─ data/graph.json         the game graph (committed, so judges need no internet)
+├─ data/six-degrees.rl    the game graph as a single-file Relate store (committed; the server opens it read-only)
+├─ data/graph.json         the same graph as JSON, the source the store is built from (committed)
+├─ scripts/build-store.ts  npm run data:build: graph.json → six-degrees.rl
 ├─ scripts/fetch-wikidata.ts
 ├─ shared/types.ts         event payloads and data types used by server AND web
 ├─ server/src/
@@ -94,7 +96,8 @@ npm install
 npm start          # builds the web app, starts the server on http://localhost:3000
 npm run dev        # server + Vite dev server with hot reload
 npm test
-npm run data       # optional: re-fetch data/graph.json from Wikidata
+npm run data       # optional: re-fetch data/graph.json from Wikidata, then rebuild the store
+npm run data:build # rebuild data/six-degrees.rl from data/graph.json (skips if up to date)
 ```
 
 ---
@@ -123,8 +126,17 @@ await conn.queryAsync(cypher, params);          // async version (runs on a work
 - **Bulk loading:** send rows in batches with `UNWIND $rows AS r …`, a few thousand per statement.
 - **Relationship types can't be parameters.** To create typed edges, group edges by type and run one
   `UNWIND` per type, putting the type into the query text **only from an allow-list** of known types.
-- Only **one writable open** per store. For this game, load `data/graph.json` into `:memory:`
-  at startup. The game graph is read-only during play.
+- Only **one writable open** per store; `Database.open(path, { readOnly: true })` allows any number of readers.
+  **Hackathon rule: a persistent store.** The game uses a single-file store, `data/six-degrees.rl`, opened read-only
+  (`GameGraph.open`). Measured 8 Dec with 1.5.0: 1.7 MB (230 KB gzipped), read-only open 57 ms, the index persists
+  in the file, writes are refused (SemanticError), queries as fast as `:memory:`. Rebuilds are **not**
+  byte-identical, so the build skips when the `:Meta {sourceHash}` matches. No `close()` in the Node API: write in
+  a child process, rename after it exits (reopening in the writer's own process fails with an internal error).
+  `*.rl binary` in `.gitattributes` (core.autocrlf is on). Test fixtures still use `GameGraph.load(json)` → `:memory:`.
+- **Relate CLI** 1.5.0 (`irm https://relatedb.ai/install.ps1 | iex`, installs to %LOCALAPPDATA%Programselate):
+  `relate info --database data/six-degrees.rl`, `relate query --read-only --mode table -d data/six-degrees.rl "…"`.
+  A `.rl` file is locked against writable opens while anyone holds it (exit 5), so always `--read-only`.
+  Piped stdin to the bare `relate -d` form prints help; the shell opens only on a real terminal.
 - Don't assume APOC or other plugins. Plain Cypher only.
 
 These all **worked** in the test:
@@ -294,7 +306,8 @@ Functionality **25** · Usefulness **20** · Documentation **15** · Creativity 
 | **Dec 10** | Results screen (route graph + Cypher), 5-round game, polish. AI opponent **only if on schedule** | Full 5-round game works end to end |
 | **Dec 11** | README, screenshots, demo video, Devpost submission | Fresh clone + README steps works on another machine |
 
-Current status: **Day 3 done** (all four screens user-checked). 85 tests pass. Next: Day 4 (5-round game end to end, polish, AI opponent only if on schedule).
+Current status: **Day 3 done** (all four screens user-checked). Persistent store + README template done (8 Dec).
+93 tests pass. Next: Day 4 (5-round game end to end, polish, AI opponent only if on schedule).
 Workflow per screen: build → start `npm run dev` → give the user exact two-tab test steps → **wait for their OK** →
 commit → push → update this status.
 - [x] Landing + lobby (user-checked in two tabs). `web/`: Vite 8 + React 19 + Tailwind 4 (`@tailwindcss/vite`),

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { Database } from "@relate/relate";
 import {
   isKind,
@@ -30,6 +30,8 @@ WHERE toLower(n.name) CONTAINS $q
 RETURN n.id AS id, n.name AS name, n.kind AS kind, n.fame AS fame
 ORDER BY fame DESC, name ASC
 LIMIT $limit`,
+  allEntities: `MATCH (n:Entity) RETURN n.id AS id, n.name AS name, n.kind AS kind, n.fame AS fame, n.country AS country`,
+  edgeCount: `MATCH (:Entity)-[r]->(:Entity) RETURN count(r) AS n`,
   hubs: `MATCH (n:Entity)
 WITH n, COUNT { (n)--() } AS degree
 WHERE degree > $hubDegree
@@ -129,7 +131,7 @@ export function pairKey(a: string, b: string): string {
   return a < b ? `${a}|${b}` : `${b}|${a}`;
 }
 
-type Conn = ReturnType<ReturnType<typeof Database.open>["connect"]>;
+export type Conn = ReturnType<ReturnType<typeof Database.open>["connect"]>;
 
 export class GameGraph {
   private constructor(
@@ -139,7 +141,8 @@ export class GameGraph {
     private readonly poolCategory: ReadonlyMap<string, Category>,
     /** ids of hub nodes that no picked pair's shortest routes may pass through */
     readonly hubs: readonly string[],
-    readonly stats: { nodes: number; edges: number; ms: number },
+    /** `ms`: time to open (file) or load (memory); `store`: where the graph lives */
+    readonly stats: { nodes: number; edges: number; ms: number; store: "file" | "memory" },
   ) {
     this.pool = [...poolCategory.keys()];
   }
@@ -151,48 +154,37 @@ export class GameGraph {
     return this.poolCategory.get(id);
   }
 
-  /** Load a graph (path to graph.json, or the parsed object) into an in-memory Relate database. */
+  /**
+   * Open the game's persistent store (a single-file Relate database, built by `npm run data:build`) read-only.
+   * The index and the whole graph are already in the file, so this takes milliseconds; any number of read-only
+   * openers may share it (the game server, test workers, the `relate` CLI).
+   */
+  static open(path: string, opts: LoadOptions = {}): GameGraph {
+    const t0 = performance.now();
+    if (!existsSync(path)) throw new Error(`Graph store not found: ${path}\nBuild it from data/graph.json with: npm run data:build`);
+    const conn = Database.open(path, { readOnly: true }).connect();
+    return GameGraph.fromConn(conn, opts, t0, "file");
+  }
+
+  /** Load a graph (path to graph.json, or the parsed object) into an in-memory Relate database (test fixtures). */
   static load(source: string | GraphJson, opts: LoadOptions = {}): GameGraph {
     const t0 = performance.now();
     const data: GraphJson =
       typeof source === "string" ? (JSON.parse(readFileSync(source, "utf8")) as GraphJson) : source;
-    validate(data);
-
     const conn = Database.open(":memory:").connect();
-    conn.query("CREATE INDEX entity_id FOR (n:Entity) ON (n.id)");
+    writeGraph(conn, data);
+    return GameGraph.fromConn(conn, opts, t0, "memory");
+  }
 
-    for (let i = 0; i < data.nodes.length; i += BATCH) {
-      const rows = data.nodes.slice(i, i + BATCH).map((n) => ({
-        id: n.id,
-        name: n.name,
-        kind: n.kind,
-        fame: Math.trunc(n.fame),
-        country: n.country ?? "", // never pass undefined to Relate
-      }));
-      conn.query(
-        "UNWIND $rows AS r CREATE (:Entity {id: r.id, name: r.name, kind: r.kind, fame: r.fame, country: r.country})",
-        { rows },
-      );
+  private static fromConn(conn: Conn, opts: LoadOptions, t0: number, store: "file" | "memory"): GameGraph {
+    // Relate is the source of truth: every entity is read back from the database
+    const byId = new Map<string, Entity>();
+    for (const r of conn.query(CYPHER.allEntities).rows) {
+      const e: Entity = { id: r.id as string, name: r.name as string, kind: r.kind as Entity["kind"], fame: Number(r.fame) };
+      if (typeof r.country === "string" && r.country) e.country = r.country; // stored as "" when absent
+      byId.set(e.id, e);
     }
-
-    // Relationship types can't be parameters: one statement per type, type from the allow-list only.
-    const byType = new Map<RelType, { s: string; t: string }[]>();
-    for (const e of data.edges) {
-      let list = byType.get(e.type);
-      if (!list) byType.set(e.type, (list = []));
-      list.push({ s: e.s, t: e.t });
-    }
-    for (const [type, edges] of byType) {
-      if (!isRelType(type)) throw new Error(`Unknown relationship type: ${type}`); // defence in depth
-      for (let i = 0; i < edges.length; i += BATCH) {
-        conn.query(
-          `UNWIND $rows AS r
-           MATCH (a:Entity {id: r.s}) MATCH (b:Entity {id: r.t})
-           CREATE (a)-[:${type}]->(b)`,
-          { rows: edges.slice(i, i + BATCH) },
-        );
-      }
-    }
+    const edges = Number(conn.query(CYPHER.edgeCount).single().n);
 
     const pool = new Map<string, Category>();
     for (const rule of opts.pool ?? DEFAULT_POOL) {
@@ -208,9 +200,8 @@ export class GameGraph {
       ? conn.query(CYPHER.hubs, { hubDegree: Math.trunc(hubDegree) }).rows.map((r) => r.id as string)
       : [];
 
-    const byId = new Map(data.nodes.map((n) => [n.id, n]));
     const ms = Math.round(performance.now() - t0);
-    return new GameGraph(conn, byId, pool, hubs, { nodes: data.nodes.length, edges: data.edges.length, ms });
+    return new GameGraph(conn, byId, pool, hubs, { nodes: byId.size, edges, ms, store });
   }
 
   getNode(id: string): Entity | undefined {
@@ -337,6 +328,45 @@ export class GameGraph {
       return { start: this.byId.get(s)!, target: this.byId.get(t)!, par: path.len, path, cross };
     }
     return null;
+  }
+}
+
+/**
+ * Write a graph into a Relate connection: the id index, the nodes, then the typed edges. Used by the build step
+ * (into data/six-degrees.rl) and by tests (into :memory:). Validates first, so a bad graph.json never gets in.
+ */
+export function writeGraph(conn: Conn, data: GraphJson): void {
+  validate(data);
+  conn.query("CREATE INDEX entity_id FOR (n:Entity) ON (n.id)");
+
+  for (let i = 0; i < data.nodes.length; i += BATCH) {
+    const rows = data.nodes.slice(i, i + BATCH).map((n) => ({
+      id: n.id,
+      name: n.name,
+      kind: n.kind,
+      fame: Math.trunc(n.fame),
+      country: n.country ?? "", // never pass undefined to Relate
+    }));
+    conn.query("UNWIND $rows AS r CREATE (:Entity {id: r.id, name: r.name, kind: r.kind, fame: r.fame, country: r.country})", { rows });
+  }
+
+  // Relationship types can't be parameters: one statement per type, type from the allow-list only.
+  const byType = new Map<RelType, { s: string; t: string }[]>();
+  for (const e of data.edges) {
+    let list = byType.get(e.type);
+    if (!list) byType.set(e.type, (list = []));
+    list.push({ s: e.s, t: e.t });
+  }
+  for (const [type, edges] of byType) {
+    if (!isRelType(type)) throw new Error(`Unknown relationship type: ${type}`); // defence in depth
+    for (let i = 0; i < edges.length; i += BATCH) {
+      conn.query(
+        `UNWIND $rows AS r
+         MATCH (a:Entity {id: r.s}) MATCH (b:Entity {id: r.t})
+         CREATE (a)-[:${type}]->(b)`,
+        { rows: edges.slice(i, i + BATCH) },
+      );
+    }
   }
 }
 

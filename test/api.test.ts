@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { createServer, type AppServer } from "../server/src/index";
 import { GameGraph } from "../server/src/graph";
 
-const graph = GameGraph.load("data/graph.json");
+const graph = GameGraph.open("data/six-degrees.rl");
 const SRK = "Q9535";
 
 describe("REST API", () => {

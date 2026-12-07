@@ -1,4 +1,4 @@
-// Checks on the real game graph (data/graph.json).
+// Checks on the real game graph: data/graph.json, and the Relate store built from it (data/six-degrees.rl).
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { GameGraph } from "../server/src/graph";
@@ -6,7 +6,7 @@ import { isKind, isRelType, type GraphJson } from "@sdr/shared/types";
 import { adjacency, bfsDistance, mulberry32, onSomeShortestPath } from "./helpers";
 
 const data = JSON.parse(readFileSync("data/graph.json", "utf8")) as GraphJson;
-const g = GameGraph.load(data);
+const g = GameGraph.open("data/six-degrees.rl");
 const adj = adjacency(data);
 
 describe("data/graph.json", () => {
@@ -57,8 +57,8 @@ describe("data/graph.json", () => {
     expect(data.edges).toContainEqual({ s: eden.id, t: "Q1348", type: "LOCATED_IN" }); // Kolkata
   });
 
-  it("loads into Relate in under 5 s", () => {
-    expect(g.stats.nodes).toBe(data.nodes.length);
+  it("opens from the Relate store, read-only, with the whole graph", () => {
+    expect(g.stats).toMatchObject({ store: "file", nodes: data.nodes.length, edges: data.edges.length });
     expect(g.stats.ms).toBeLessThan(5000);
   });
 });

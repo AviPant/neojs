@@ -12,13 +12,14 @@ import { Server } from "socket.io";
 import type { ClientToServerEvents, ServerToClientEvents } from "@sdr/shared/types";
 import { GameGraph } from "./graph";
 import { Rooms, type Clock } from "./rooms";
+import { STORE_FILE } from "./store";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 export interface ServerOptions {
-  /** A loaded graph, or the path to graph.json (default data/graph.json). */
+  /** An open graph, or the path of the Relate store to open read-only (default data/six-degrees.rl). */
   graph?: GameGraph;
-  graphPath?: string;
+  storePath?: string;
   clock?: Clock;
   rounds?: number;
   roundMs?: number;
@@ -40,7 +41,7 @@ export interface AppServer {
 }
 
 export function createServer(opts: ServerOptions = {}): AppServer {
-  const graph = opts.graph ?? GameGraph.load(opts.graphPath ?? join(ROOT, "data", "graph.json"));
+  const graph = opts.graph ?? GameGraph.open(opts.storePath ?? STORE_FILE);
   const app = express();
   app.disable("x-powered-by");
   const http = createHttp(app);
@@ -135,13 +136,20 @@ if (isMain) {
   };
   const rounds = envInt("ROUNDS", 1, 10);
   const roundSeconds = envInt("ROUND_SECONDS", 10, 600);
-  const server = createServer({ ...(rounds ? { rounds } : {}), ...(roundSeconds ? { roundMs: roundSeconds * 1000 } : {}) });
+  let server: AppServer;
+  try {
+    server = createServer({ ...(rounds ? { rounds } : {}), ...(roundSeconds ? { roundMs: roundSeconds * 1000 } : {}) });
+  } catch (e) {
+    // e.g. the store is missing: say so plainly, no stack trace
+    console.error(e instanceof Error ? e.message : e);
+    process.exit(1);
+  }
   if (rounds || roundSeconds) console.log(`Testing settings: ${rounds ?? 5} rounds of ${roundSeconds ?? 90} s`);
   const { stats } = server.graph;
   server
     .listen(port)
     .then(({ url }) => {
-      console.log(`Graph: ${stats.nodes} nodes, ${stats.edges} edges loaded into Relate in ${stats.ms} ms`);
+      console.log(`Graph: opened data/six-degrees.rl read-only in Relate (${stats.nodes} nodes, ${stats.edges} edges, ${stats.ms} ms)`);
       console.log(`Six Degrees Race running at ${url}`);
     })
     .catch((e: NodeJS.ErrnoException) => {

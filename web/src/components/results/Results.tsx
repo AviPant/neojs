@@ -148,7 +148,7 @@ export default function Results() {
             </dl>
             <p className="text-sm text-ink-2">
               It returned a route of {end.shortest.len} hops: that’s par. The same query, run after every hop, tells you hotter or
-              colder. The graph comes from Wikidata and lives in Relate, in memory, inside the game server.
+              colder. The graph comes from Wikidata and lives in one Relate file, data/six-degrees.rl, which the game server opens read-only.
             </p>
           </section>
         </div>
