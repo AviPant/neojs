@@ -89,6 +89,9 @@ npm install
 npm start
 ```
 
+Newer npm versions may warn that an install script for `koffi` (the native bridge Relate's Node package uses) was
+skipped. You can ignore it: its native files ship prebuilt, and the game and all tests run without that script.
+
 `npm start` builds the web app and starts the server. Open **http://localhost:3000**, type a name, create a room
 and share the link (or open a second tab to race yourself). To use another port, copy `.env.example` to `.env` and
 set `PORT`.
