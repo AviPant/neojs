@@ -45,6 +45,21 @@ afterEach(() => {
   players = [];
 });
 
+describe("room settings", () => {
+  it("the lobby gets the server's real number of rounds and round length (test settings included)", async () => {
+    const short = await startTestServer({ graph, rounds: 2, roundMs: 30_000 });
+    try {
+      const p = new FakePlayer(short.url, "Riya");
+      players.push(p);
+      await p.connected();
+      expect(await p.call("room:create", { name: "Riya" })).toMatchObject({ ok: true });
+      expect(await p.waitFor("room:state")).toMatchObject({ status: "lobby", totalRounds: 2, roundSeconds: 30 });
+    } finally {
+      await short.close();
+    }
+  });
+});
+
 describe("a full round with three players", () => {
   beforeAll(async () => {
     server = await startTestServer({ graph, rounds: 1, roundMs: R });

@@ -10,6 +10,7 @@ const room = (status: RoomState["status"], round = 0): RoomState => ({
   status,
   round,
   totalRounds: 5,
+  roundSeconds: 90,
   players: [{ id: "p1", name: "Riya", color: "p1", connected: true, isHost: true, isBot: false, score: 0 }],
 });
 const start = (round = 1, endsAt = 100_000): RoundStart => ({

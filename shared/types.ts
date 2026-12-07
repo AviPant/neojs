@@ -184,6 +184,8 @@ export interface RoomState {
   /** current or last round, 0 before the first */
   round: number;
   totalRounds: number;
+  /** how long each round lasts, in seconds (90 unless the server runs with test settings) */
+  roundSeconds: number;
 }
 
 export interface RoundStart {

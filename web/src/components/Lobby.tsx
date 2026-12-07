@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { MAX_PLAYERS, ROUND_MS } from "@sdr/shared/types";
+import { MAX_PLAYERS } from "@sdr/shared/types";
 import { useGame } from "../game";
 import { Brand, Button, Crown, Swatch, Well, playerColor } from "./ui";
 
@@ -70,7 +70,7 @@ export function Lobby() {
               How points work
             </h2>
             <p className="text-ink-2">
-              {room.totalRounds} rounds, {ROUND_MS / 1000} seconds each. After every hop you’ll see hotter or colder. Every hop counts, even
+              {room.totalRounds} {room.totalRounds === 1 ? "round" : "rounds"}, {room.roundSeconds} seconds each. After every hop you’ll see hotter or colder. Every hop counts, even
               going back.
             </p>
             <dl className="mt-1">

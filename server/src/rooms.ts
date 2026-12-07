@@ -500,6 +500,7 @@ export class Rooms {
       status: room.status,
       round: room.game?.round ?? 0,
       totalRounds: room.game?.totalRounds ?? this.opts.rounds ?? TOTAL_ROUNDS,
+      roundSeconds: Math.round((this.opts.roundMs ?? ROUND_MS) / 1000),
       players: [...room.players.values()]
         .sort((a, b) => a.joinedSeq - b.joinedSeq)
         .map((p) => ({
