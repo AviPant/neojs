@@ -14,6 +14,8 @@
   --color-focus: oklch(88% 0.195 115);
   --color-crt-r: oklch(63% 0.24 25); --color-crt-g: oklch(80% 0.25 140); --color-crt-b: oklch(60% 0.24 265); --color-crt-c: oklch(78% 0.14 200); --color-shade: oklch(8% 0.02 315);
   --color-error: oklch(72% 0.15 27); --color-success: oklch(76% 0.13 150);
+  /* status, not a control ink: "colder" feedback and the cold end of the heat bar (hot is the ember accent) */
+  --color-cold: oklch(82% 0.1 225);
 
   /* players are data, not decoration: one colour each, assigned by the server in join order ("p1"…"p6").
      You are always the acid ink; these stay clear of ember (the lead) and acid (you). */

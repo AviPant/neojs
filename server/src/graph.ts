@@ -277,6 +277,11 @@ export class GameGraph {
     };
   }
 
+  /** Hops between two nodes (one shortestPath query): 0 if the same, null if unknown or more than 6 apart. */
+  distance(from: string, to: string): number | null {
+    return this.shortestPath(from, to)?.len ?? null;
+  }
+
   /** True if any shortest route from → to passes through a hub (start/target themselves don't count). */
   viaHub(from: string, to: string): boolean {
     if (!this.hubs.length) return false;

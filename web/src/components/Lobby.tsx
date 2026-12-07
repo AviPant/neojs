@@ -9,6 +9,8 @@ const POINTS = [
   { what: "Match par", figure: "+100", unit: null },
   { what: "Speed, by time left", figure: "+100", unit: "at most" },
   { what: "Each hop over par", figure: "−20", unit: null },
+  { what: "Each hint", figure: "−20", unit: null },
+  { what: "Time’s up, 1 hop away", figure: "+40", unit: "2 hops: +20" },
 ] as const;
 
 export function Lobby() {
@@ -68,7 +70,8 @@ export function Lobby() {
               How points work
             </h2>
             <p className="text-ink-2">
-              {room.totalRounds} rounds, {ROUND_MS / 1000} seconds each. Undo is free, but the clock keeps running.
+              {room.totalRounds} rounds, {ROUND_MS / 1000} seconds each. After every hop you’ll see hotter or colder. Every hop counts, even
+              going back.
             </p>
             <dl className="mt-1">
               {POINTS.map((p) => (

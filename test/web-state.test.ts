@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Entity, RoomState, RoundEnd, RoundStart, RoundYou } from "@sdr/shared/types";
-import { initialState, reducer, screenOf, secondsLeft, type Action, type State } from "../web/src/state";
+import { initialState, reducer, screenOf, secondsLeft, showTip, type Action, type State } from "../web/src/state";
 
 const A: Entity = { id: "Q1", name: "Start", kind: "Person", fame: 10 };
 const B: Entity = { id: "Q2", name: "Target", kind: "Film", fame: 10 };
@@ -15,7 +15,7 @@ const room = (status: RoomState["status"], round = 0): RoomState => ({
 const start = (round = 1, endsAt = 100_000): RoundStart => ({
   round, totalRounds: 5, start: A, target: B, par: 3, endsAt, serverNow: endsAt - 90_000, playing: true,
 });
-const you: RoundYou = { at: A, hops: 0, path: [A], links: [], neighbours: [], finished: false };
+const you: RoundYou = { at: A, hops: 0, heat: null, path: [A], links: [], neighbours: [], finished: false };
 const end = (round = 1): RoundEnd => ({
   round, totalRounds: 5, shortest: { ids: ["Q1", "Q2"], names: ["Start", "Target"], rels: ["ACTED_IN"], len: 1 },
   cypher: "MATCH …", routes: {}, scores: {}, nodes: {},
@@ -58,7 +58,7 @@ describe("web state", () => {
       { type: "joined", playerId: "p1", code: "AB12" },
       { type: "round:start", payload: start(1, 100_000), now: 10_000 },
       { type: "round:you", payload: { ...you, hops: 2 } },
-      { type: "round:position", payload: { playerId: "p2", at: A, hops: 1, finished: false } },
+      { type: "round:position", payload: { playerId: "p2", at: A, hops: 1, finished: false, heat: 2 } },
     );
     s = reducer(s, { type: "round:start", payload: start(1, 100_000), now: 12_000 }); // same round again (resync)
     expect(s.you?.hops).toBe(2);
@@ -93,5 +93,23 @@ describe("web state", () => {
     expect(secondsLeft(s.round!, 5_000)).toBe(90);
     expect(secondsLeft(s.round!, 50_000)).toBe(45);
     expect(secondsLeft(s.round!, 200_000)).toBe(0);
+  });
+
+  it("counts live steps (not resyncs or hints) and shows the hotter/colder explainer once per game", () => {
+    const at = (hops: number, heat: RoundYou["heat"], extra: Partial<RoundYou> = {}): Action => ({ type: "round:you", payload: { ...you, hops, heat, ...extra } });
+    let s = run({ type: "round:start", payload: start(1), now: 10_000 }, at(0, null)); // the first view of a round: not a step
+    expect([s.step, s.tip, showTip(s)]).toEqual([0, null, false]);
+    s = reducer(s, at(1, "hotter"));
+    expect([s.step, showTip(s)]).toEqual([1, true]); // first feedback: explain it
+    s = reducer(s, at(1, "hotter", { hint: { away: 2 } })); // a hint: same hops, not a step
+    expect([s.step, showTip(s), s.you!.hint]).toEqual([1, true, { away: 2 }]);
+    s = reducer(s, at(2, "colder"));
+    expect([s.step, s.tip, showTip(s)]).toEqual([2, "done", false]); // gone after the next step
+    s = reducer(s, { type: "round:start", payload: start(2, 200_000), now: 20_000 }); // next round, same game
+    s = reducer(s, at(0, null));
+    s = reducer(s, at(1, "same"));
+    expect(showTip(s)).toBe(false);
+    s = reducer(s, { type: "round:start", payload: start(1, 900_000), now: 30_000 }); // a new game: explain again
+    expect(s.tip).toBeNull();
   });
 });

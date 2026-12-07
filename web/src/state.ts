@@ -36,6 +36,10 @@ export interface State {
   history: RoundEnd[];
   final: GameEnd | null;
   feedSeq: number;
+  /** counts your real steps (a move or undo seen live, not a resync or a hint), so the hotter/colder animation replays per step */
+  step: number;
+  /** the one-line hotter/colder explainer: shown with your first feedback of the game, gone after your next step */
+  tip: { atStep: number } | "done" | null;
 }
 
 export const initialState: State = {
@@ -50,6 +54,8 @@ export const initialState: State = {
   history: [],
   final: null,
   feedSeq: 0,
+  step: 0,
+  tip: null,
 };
 
 export type Action =
@@ -94,11 +100,21 @@ export function reducer(state: State, action: Action): State {
         lastEnd: null,
         history: newGame ? [] : state.history,
         final: null,
+        tip: newGame ? null : state.tip,
       };
     }
 
-    case "round:you":
-      return { ...state, you: action.payload };
+    case "round:you": {
+      const p = action.payload;
+      // a real step: we already had a position this round and the hop count went up (a hint or resync doesn't count)
+      const stepped = state.you !== null && p.hops > state.you.hops;
+      if (!stepped) return { ...state, you: p };
+      const step = state.step + 1;
+      let tip = state.tip;
+      if (tip === null && (p.heat === "hotter" || p.heat === "same" || p.heat === "colder")) tip = { atStep: step };
+      else if (tip !== null && tip !== "done" && step > tip.atStep) tip = "done";
+      return { ...state, you: p, step, tip };
+    }
 
     case "round:position":
       return { ...state, positions: { ...state.positions, [action.payload.playerId]: action.payload } };
@@ -130,8 +146,14 @@ export function screenOf(s: State): Screen {
     case "results":
       return s.lastEnd ? "results" : s.round ? "race" : "lobby";
     case "ended":
-      return s.final ? "final" : s.lastEnd ? "results" : "lobby";
+      // the race stays up while the last round's end is briefly held back for your win animation
+      return s.final ? "final" : s.lastEnd ? "results" : s.round ? "race" : "lobby";
   }
+}
+
+/** Whether to show the hotter/colder explainer under the card right now. */
+export function showTip(s: State): boolean {
+  return s.tip !== null && s.tip !== "done" && s.tip.atStep === s.step;
 }
 
 /** Seconds left in the round, using the server clock. */

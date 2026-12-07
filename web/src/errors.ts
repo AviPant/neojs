@@ -13,6 +13,8 @@ export const ERROR_TEXT: Record<ErrorCode | "offline" | "timeout", string> = {
   already_finished: "You've already reached the target.",
   time_up: "Time's up for this round.",
   nothing_to_undo: "Nothing to undo: you're at the start.",
+  cooldown: "One hop at a time: wait a moment.",
+  hint_too_early: "Make your first hop, then a hint can help.",
   no_pair: "Couldn't find a fair pair to play. Try again.",
   not_implemented: "That isn't available yet.",
   offline: "Not connected to the game server.",

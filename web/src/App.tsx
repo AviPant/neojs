@@ -21,7 +21,8 @@ export function App() {
   return (
     <>
       {state.connection === "offline" && (
-        <div role="status" className="fixed inset-x-0 top-0 z-50 border-b-2 border-ink bg-accent px-4 py-2 text-center text-sm font-bold text-accent-ink">
+        // at the bottom, so it never covers the clock or the room code
+        <div role="status" className="fixed inset-x-0 bottom-0 z-50 border-t-2 border-ink bg-accent px-4 py-2 text-center text-sm font-bold text-accent-ink">
           Connection lost. Reconnecting…
         </div>
       )}

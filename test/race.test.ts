@@ -2,6 +2,7 @@
 // so nothing depends on how fast this machine is; only network round-trips are awaited.
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { RoundStart } from "@sdr/shared/types";
+import { heatOf } from "../server/src/game";
 import { GameGraph } from "../server/src/graph";
 import { FakePlayer, startTestServer, type TestServer } from "./harness";
 
@@ -32,8 +33,9 @@ async function room(...labels: string[]) {
   return { code: created.code, host: host!, others: rest, ids: [created.playerId, ...joined.map((j) => j.playerId)], tokens: [created.token, ...joined.map((j) => j.token)] };
 }
 
-/** A neighbour of `id` that isn't `avoid`. */
-const otherNeighbour = (id: string, avoid: string) => graph.neighbours(id, { limit: 100 }).find((n) => n.id !== avoid)!.id;
+/** A neighbour of `id` (not `avoid`) that is no closer to `target` than `id` is (`d` hops). */
+const notCloser = (id: string, avoid: string, target: string, d: number) =>
+  graph.neighbours(id, { limit: 100 }).find((n) => n.id !== avoid && (graph.distance(n.id, target) ?? 99) >= d)!.id;
 
 afterEach(() => {
   for (const p of players) p.close();
@@ -46,7 +48,7 @@ describe("a full round with three players", () => {
   });
   afterAll(() => server.close());
 
-  it("invalid move, undo, one finisher at par, one over par, one time-out", async () => {
+  it("every hop counts, cooldown, hint and heat; one at par, one over par, one a hop short", async () => {
     const { host: alice, others: [bob, cara], ids: [aliceId, bobId, caraId] } = await room("Alice", "Bob", "Cara");
 
     expect(await bob!.call("game:start")).toEqual({ ok: false, error: "not_host" });
@@ -61,65 +63,89 @@ describe("a full round with three players", () => {
     const route = graph.shortestPath(s.start.id, s.target.id)!.ids;
     expect(route.length - 1).toBe(s.par);
 
+    const tick = () => server.clock.advance(1000);
+    /** Walk ids (skipping where the player stands), one move a second; returns the ms of round time used at the last move. */
+    const walk = async (p: FakePlayer, ids: string[]) => {
+      for (const [i, to] of ids.slice(1).entries()) {
+        if (i > 0) tick();
+        expect(await p.call("round:move", { toId: to })).toEqual({ ok: true });
+      }
+      return server.clock.now() - s.serverNow;
+    };
+    const speed = (used: number) => Math.round((100 * (R - used)) / R);
+
     // Alice: an invalid move is rejected and changes nothing.
     expect(await alice.call("round:move", { toId: s.target.id })).toEqual({ ok: false, error: "invalid_move" });
     expect(await alice.call("round:undo")).toEqual({ ok: false, error: "nothing_to_undo" });
 
-    // Alice: a wrong turn, then undo, back at the start with 0 hops.
-    const wrong = otherNeighbour(route[0]!, route[1]!);
-    expect(await alice.call("round:move", { toId: wrong })).toEqual({ ok: true });
+    // Alice: a wrong turn (no closer to the target), then an undo: back at the start, 2 hops taken.
+    const wrong = notCloser(route[0]!, route[1]!, s.target.id, s.par);
+    const dWrong = graph.distance(wrong, s.target.id);
     let m = alice.mark();
+    expect(await alice.call("round:move", { toId: wrong })).toEqual({ ok: true });
+    expect((await alice.waitFor("round:you", () => true, m)).heat).toBe(heatOf(s.par, dWrong));
+    expect(await alice.call("round:undo")).toEqual({ ok: false, error: "cooldown" }); // too soon after the move
+    tick();
+    m = alice.mark();
     expect(await alice.call("round:undo")).toEqual({ ok: true });
     const afterUndo = await alice.waitFor("round:you", () => true, m);
-    expect([afterUndo.at.id, afterUndo.hops, afterUndo.path.map((n) => n.id)]).toEqual([route[0], 0, [route[0]]]);
+    expect([afterUndo.at.id, afterUndo.hops, afterUndo.heat, afterUndo.path.map((n) => n.id)]).toEqual([route[0], 2, heatOf(dWrong, s.par), [route[0]]]);
 
-    // 30 s pass. Alice walks the shortest route: at par with 60 s left.
-    server.clock.advance(30_000);
-    for (const to of route.slice(1)) expect(await alice.call("round:move", { toId: to })).toEqual({ ok: true });
-    const done = await alice.waitFor("round:you", (y) => y.finished);
-    expect(done.hops).toBe(s.par);
+    // Alice buys a hint: her distance, charged once at this place.
+    m = alice.mark();
+    expect(await alice.call("round:hint")).toEqual({ ok: true, away: s.par });
+    expect((await alice.waitFor("round:you", () => true, m)).hint).toEqual({ away: s.par });
+    expect(await alice.call("round:hint")).toEqual({ ok: true, away: s.par }); // free the second time
 
-    // Bob: a detour there and back (+2 hops), then the shortest route.
-    expect(await bob!.call("round:move", { toId: wrong })).toEqual({ ok: true });
-    expect(await bob!.call("round:move", { toId: route[0] })).toEqual({ ok: true });
-    for (const to of route.slice(1)) expect(await bob!.call("round:move", { toId: to })).toEqual({ ok: true });
-    await bob!.waitFor("round:you", (y) => y.finished);
+    // 28 s later Bob walks the shortest route: at par.
+    server.clock.advance(28_000);
+    const bobUsed = await walk(bob!, route);
+    const bobDone = await bob!.waitFor("round:you", (y) => y.finished);
+    expect([bobDone.hops, bobDone.heat]).toEqual([s.par, "arrived"]);
     expect(await bob!.call("round:move", { toId: route[0] })).toEqual({ ok: false, error: "already_finished" });
 
-    // Cara: one step, then nothing.
-    expect(await cara!.call("round:move", { toId: route[1] })).toEqual({ ok: true });
-    await alice.waitFor("round:position", (p) => p.playerId === caraId && p.hops === 1);
+    // Then Alice walks it too: par + 2 hops taken.
+    tick();
+    const aliceUsed = await walk(alice, route);
+    expect((await alice.waitFor("round:you", (y) => y.finished)).hops).toBe(s.par + 2);
+
+    // Cara stops one hop short. Everyone sees her heat, never her route.
+    await walk(cara!, route.slice(0, -1));
+    await alice.waitFor("round:position", (p) => p.playerId === caraId && p.hops === s.par - 1 && p.heat === 4);
     expect(server.rooms.state((await alice.waitFor("room:state")).code)!.status).toBe("playing"); // still waiting for Cara
 
     // Time runs out.
-    m = alice.mark();
-    server.clock.advance(60_000);
+    server.clock.advance(R);
     const ends = await Promise.all([alice, bob!, cara!].map((p) => p.waitFor("round:end")));
     const end = ends[0]!;
     expect(end.shortest.len).toBe(s.par);
     expect(end.shortest.ids[0]).toBe(s.start.id);
     expect(end.cypher).toContain("shortestPath");
     expect(end.routes[aliceId!]).toEqual(route); // the undone wrong turn isn't in the route
-    expect(end.routes[bobId!]).toEqual([route[0], wrong, ...route]);
-    expect(end.routes[caraId!]).toEqual([route[0], route[1]]);
-    expect(end.scores[aliceId!]).toMatchObject({ finished: true, parBonus: 100, overPar: 0, speedBonus: 67, total: 267 });
-    expect(end.scores[bobId!]).toMatchObject({ finished: true, parBonus: 0, overPar: -40, speedBonus: 67, total: 127 });
-    expect(end.scores[caraId!]).toMatchObject({ finished: false, total: 0 });
-    for (const id of [...route, wrong]) expect(end.nodes[id]?.name).toBeTruthy();
+    expect(end.routes[bobId!]).toEqual(route);
+    expect(end.routes[caraId!]).toEqual(route.slice(0, -1));
+    const aliceTotal = 100 - 40 - 20 + speed(aliceUsed);
+    const bobTotal = 200 + speed(bobUsed);
+    expect(end.scores[aliceId!]).toMatchObject({ finished: true, hops: s.par + 2, parBonus: 0, overPar: -40, hints: -20, speedBonus: speed(aliceUsed), total: aliceTotal });
+    expect(end.scores[bobId!]).toMatchObject({ finished: true, hops: s.par, parBonus: 100, overPar: 0, speedBonus: speed(bobUsed), total: bobTotal });
+    expect(end.scores[caraId!]).toMatchObject({ finished: false, away: 1, nearBonus: 40, total: 40 });
+    for (const id of route) expect(end.nodes[id]?.name).toBeTruthy();
 
     // One-round game: game over with a sorted leaderboard.
     const over = await cara!.waitFor("game:end");
-    expect(over.leaderboard.map((e) => [e.name, e.total])).toEqual([["Alice", 267], ["Bob", 127], ["Cara", 0]]);
+    expect(over.leaderboard.map((e) => [e.name, e.total])).toEqual([["Bob", bobTotal], ["Alice", aliceTotal], ["Cara", 40]]);
     expect(over.rounds).toEqual([{ round: 1, start: s.start, target: s.target, par: s.par }]);
 
     // Privacy: round:you only ever went to the player it describes; positions never carry a route.
     const youCount = (p: FakePlayer) => p.events("round:you").length;
-    expect(youCount(alice)).toBe(1 + 2 + s.par); // round start + wrong move + undo + the route
-    expect(youCount(bob!)).toBe(1 + 2 + s.par);
-    expect(youCount(cara!)).toBe(1 + 1);
+    expect(youCount(alice)).toBe(1 + 2 + 2 + s.par); // round start + wrong move + undo + two hint asks + the route
+    expect(youCount(bob!)).toBe(1 + s.par);
+    expect(youCount(cara!)).toBe(1 + s.par - 1);
     for (const p of [alice, bob!, cara!])
-      for (const pos of p.events("round:position")) expect(Object.keys(pos).sort()).toEqual(["at", "finished", "hops", "playerId"]);
-    expect(alice.events("round:feed").some((f) => f.text === `Alice reached ${s.target.name} in ${s.par} hops!`)).toBe(true);
+      for (const pos of p.events("round:position")) expect(Object.keys(pos).sort()).toEqual(["at", "finished", "heat", "hops", "playerId"]);
+    const feed = alice.events("round:feed").map((f) => f.text);
+    expect(feed).toContain(`Alice reached ${s.target.name} in ${s.par + 2} hops!`);
+    expect(feed.filter((t) => t === "Alice used a hint")).toHaveLength(1);
   });
 });
 

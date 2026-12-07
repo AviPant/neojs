@@ -123,7 +123,7 @@ export class Rooms {
     this.handle(socket, "game:start", () => this.startGame(socket));
     this.handle(socket, "round:move", (p) => this.move(socket, p));
     this.handle(socket, "round:undo", () => this.undo(socket));
-    this.handle(socket, "round:hint", () => ({ ok: false, error: "not_implemented" }));
+    this.handle(socket, "round:hint", () => this.hint(socket));
     this.handle(socket, "bot:add", () => ({ ok: false, error: "not_implemented" }));
     socket.on("disconnect", () => this.disconnected(socket));
   }
@@ -244,6 +244,19 @@ export class Rooms {
     return { ok: true };
   }
 
+  /** −20 points (once per place): the mover learns their distance; the others only that a hint was used. */
+  private hint(socket: Sock): AckResult<{ away: number | null }> {
+    const ctx = this.ctx(socket);
+    if (!ctx?.room.game) return fail(ctx ? "not_playing" : "not_in_room");
+    const { room, player } = ctx;
+    const game = room.game!;
+    const res = game.hint(player.id, this.clock.now());
+    if (!res.ok) return res;
+    if (player.socketId) this.io.to(player.socketId).emit("round:you", game.view(player.id)!);
+    if (res.charged) this.feed(room, `${player.name} used a hint`, "system", player.id);
+    return { ok: true, away: res.away };
+  }
+
   /** After a move or undo: tell the mover everything, everyone else only the position. */
   private afterStep(room: Room, player: Player, kind: "move" | "undo" | "finish"): void {
     const game = room.game!;
@@ -324,7 +337,7 @@ export class Rooms {
 
   /** Bring a (re)joining client up to date: the round in progress, or the last results. */
   private resync(socket: Sock, room: Room, player: Player): void {
-    const game = room.game;
+    const game = room.game!;
     const info = game?.current;
     if (!game || !info) return;
     if (room.status === "playing") {
@@ -436,7 +449,7 @@ export class Rooms {
   }
 
   private finishRound(room: Room): void {
-    const game = room.game;
+    const game = room.game!;
     if (!game || room.status !== "playing" || !this.rooms.has(room.code)) return;
     const res = game.endRound(this.clock.now());
     if (!res) return;

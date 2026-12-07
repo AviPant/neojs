@@ -5,9 +5,11 @@
  */
 import {
   ROUND_MS,
+  SERVER_COOLDOWN_MS,
   TOTAL_ROUNDS,
   type AckResult,
   type Entity,
+  type Heat,
   type Neighbour,
   type NeighbourRel,
   type Pair,
@@ -23,6 +25,8 @@ export interface GraphApi {
   isValidMove(from: string, to: string): boolean;
   neighbours(id: string, opts?: { q?: string; limit?: number }): Neighbour[];
   relsBetween(from: string, to: string): NeighbourRel[];
+  /** hops between two nodes; null if more than MAX_DISTANCE apart */
+  distance(from: string, to: string): number | null;
   pickPair(opts?: PickOptions): Pair;
 }
 
@@ -32,23 +36,31 @@ export const POINTS = {
   perHopOver: -20,
   speedMax: 100,
   perHint: -20,
+  /** not finished: points by hops still to go when time ran out */
+  near: { 1: 40, 2: 20 } as Record<number, number>,
 } as const;
 
 export interface ScoreInput {
   finished: boolean;
+  /** hops taken (moves and undos) */
   hops: number;
   par: number;
   /** ms left on the clock when the player finished */
   msLeft: number;
   roundMs: number;
   hints: number;
+  /** not finished: hops from the target when time ran out (null = far) */
+  away?: number | null;
 }
 
 /** Score for one player in one round. See "Scoring per round" in CLAUDE.md. */
 export function scoreRound(s: ScoreInput): RoundScore {
   const hintsPts = s.hints > 0 ? s.hints * POINTS.perHint : 0; // avoid -0
   if (!s.finished) {
-    return { finished: false, hops: s.hops, par: s.par, base: 0, parBonus: 0, overPar: 0, speedBonus: 0, hints: hintsPts, total: 0 };
+    const away = s.away ?? null;
+    const nearBonus = (away !== null && POINTS.near[away]) || 0;
+    const total = Math.max(0, nearBonus + hintsPts);
+    return { finished: false, hops: s.hops, par: s.par, base: 0, parBonus: 0, overPar: 0, speedBonus: 0, hints: hintsPts, away, nearBonus, total };
   }
   const over = Math.max(0, s.hops - s.par);
   const base = POINTS.finish;
@@ -57,7 +69,21 @@ export function scoreRound(s: ScoreInput): RoundScore {
   const fraction = s.roundMs > 0 ? Math.min(1, Math.max(0, s.msLeft / s.roundMs)) : 0;
   const speedBonus = Math.round(POINTS.speedMax * fraction);
   const total = Math.max(0, base + parBonus + overPar + speedBonus + hintsPts);
-  return { finished: true, hops: s.hops, par: s.par, base, parBonus, overPar, speedBonus, hints: hintsPts, total };
+  return { finished: true, hops: s.hops, par: s.par, base, parBonus, overPar, speedBonus, hints: hintsPts, away: 0, nearBonus: 0, total };
+}
+
+/** How a step changed the distance to the target. null distances are "far" (further than any number). */
+export function heatOf(before: number | null, after: number | null): Heat {
+  if (after === 0) return "arrived";
+  const b = before ?? Infinity;
+  const a = after ?? Infinity;
+  return a < b ? "hotter" : a > b ? "colder" : "same";
+}
+
+/** The race panel's bar, 0 (cold) … 5 (finished): 5 minus the hops still to go. */
+export function heatLevel(away: number | null, finished: boolean): number {
+  if (finished) return 5;
+  return away === null ? 0 : Math.max(0, Math.min(4, 5 - away));
 }
 
 export interface GameOptions {
@@ -72,6 +98,16 @@ interface Run {
   path: string[];
   finishedAt: number | null;
   hints: number;
+  /** hops taken: every move and every undo */
+  hops: number;
+  /** hops from where you stand to the target (null = far); measured after every step */
+  away: number | null;
+  /** what the last step did (null before the first) */
+  heat: Heat | null;
+  /** time of the last accepted move or undo, for the cooldown */
+  lastStepAt: number | null;
+  /** a hint was bought at the current place (asking again there is free) */
+  hinted: boolean;
 }
 
 export interface RoundInfo {
@@ -92,6 +128,8 @@ export interface RoundResult {
 export interface YouView {
   at: Entity;
   hops: number;
+  heat: Heat | null;
+  hint?: { away: number | null };
   path: Entity[];
   links: NeighbourRel[][];
   neighbours: Neighbour[];
@@ -180,7 +218,9 @@ export class Game {
     this.info = { round: next, pair, startedAt: now, endsAt: now + this.roundMs };
     this.played.push(this.info);
     this.runs = new Map();
-    for (const id of this.roster) if (!this.left.has(id)) this.runs.set(id, { path: [pair.start.id], finishedAt: null, hints: 0 });
+    for (const id of this.roster)
+      if (!this.left.has(id))
+        this.runs.set(id, { path: [pair.start.id], finishedAt: null, hints: 0, hops: 0, away: pair.par, heat: null, lastStepAt: null, hinted: false });
     return { ok: true, info: this.info };
   }
 
@@ -206,23 +246,58 @@ export class Game {
     return { ok: true, run, info };
   }
 
-  move(id: string, toId: string, now: number): AckResult<{ finished: boolean }> {
+  /** gate() plus the cooldown: moves and undos only. */
+  private stepGate(id: string, now: number): AckResult<{ run: Run; info: RoundInfo }> {
     const g = this.gate(id, now);
+    if (!g.ok) return g;
+    if (g.run.lastStepAt !== null && now - g.run.lastStepAt < SERVER_COOLDOWN_MS) return { ok: false, error: "cooldown" };
+    return g;
+  }
+
+  /** After an accepted move or undo: count the hop, measure the new distance, compare it with the old one. */
+  private stepped(run: Run, info: RoundInfo, now: number): void {
+    const at = run.path[run.path.length - 1]!;
+    const away = at === info.pair.target.id ? 0 : this.graph.distance(at, info.pair.target.id);
+    run.hops++;
+    run.heat = heatOf(run.away, away);
+    run.away = away;
+    run.lastStepAt = now;
+    run.hinted = false;
+  }
+
+  move(id: string, toId: string, now: number): AckResult<{ finished: boolean }> {
+    const g = this.stepGate(id, now);
     if (!g.ok) return g;
     const at = g.run.path[g.run.path.length - 1]!;
     if (typeof toId !== "string" || !this.graph.isValidMove(at, toId)) return { ok: false, error: "invalid_move" };
     g.run.path.push(toId);
+    this.stepped(g.run, g.info, now);
     const finished = toId === g.info.pair.target.id;
     if (finished) g.run.finishedAt = now;
     return { ok: true, finished };
   }
 
+  /** A hop back along your route. It counts as a hop. */
   undo(id: string, now: number): AckResult {
-    const g = this.gate(id, now);
+    const g = this.stepGate(id, now);
     if (!g.ok) return g;
     if (g.run.path.length <= 1) return { ok: false, error: "nothing_to_undo" };
     g.run.path.pop();
+    this.stepped(g.run, g.info, now);
     return { ok: true };
+  }
+
+  /** How far you are from the target. Costs one hint per place; asking again before you move is free. */
+  hint(id: string, now: number): AckResult<{ away: number | null; charged: boolean }> {
+    const g = this.gate(id, now);
+    if (!g.ok) return g;
+    if (g.run.hops === 0) return { ok: false, error: "hint_too_early" }; // you're par away: it would cost 20 for nothing
+    const charged = !g.run.hinted;
+    if (charged) {
+      g.run.hints++;
+      g.run.hinted = true;
+    }
+    return { ok: true, away: g.run.away, charged };
   }
 
   /** The round is over when time is up, or every active player still in the game has finished. */
@@ -253,11 +328,12 @@ export class Game {
       run.path.forEach(keep);
       scores[id] = scoreRound({
         finished: run.finishedAt !== null,
-        hops: run.path.length - 1,
+        hops: run.hops,
         par: info.pair.par,
         msLeft: run.finishedAt === null ? 0 : info.endsAt - run.finishedAt,
         roundMs: this.roundMs,
         hints: run.hints,
+        away: run.away,
       });
     }
     info.pair.path.ids.forEach(keep);
@@ -276,7 +352,9 @@ export class Game {
     const atId = run.path[run.path.length - 1]!;
     return {
       at: this.graph.getNode(atId)!,
-      hops: run.path.length - 1,
+      hops: run.hops,
+      heat: run.heat,
+      ...(run.hinted ? { hint: { away: run.away } } : {}),
       path: run.path.map((p) => this.graph.getNode(p)!),
       links: run.path.slice(1).map((to, i) => this.graph.relsBetween(run.path[i]!, to)),
       neighbours: run.finishedAt === null ? this.graph.neighbours(atId, { limit: neighbourLimit }) : [],
@@ -284,14 +362,16 @@ export class Game {
     };
   }
 
-  /** What everyone may see about a player: position and hop count, never the route. */
-  position(id: string): { at: Entity; hops: number; finished: boolean } | null {
+  /** What everyone may see about a player: position, hop count and a heat level, never the route. */
+  position(id: string): { at: Entity; hops: number; finished: boolean; heat: number } | null {
     const run = this.runs.get(id);
     if (!run) return null;
+    const finished = run.finishedAt !== null;
     return {
       at: this.graph.getNode(run.path[run.path.length - 1]!)!,
-      hops: run.path.length - 1,
-      finished: run.finishedAt !== null,
+      hops: run.hops,
+      finished,
+      heat: heatLevel(run.away, finished),
     };
   }
 

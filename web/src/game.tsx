@@ -11,6 +11,8 @@ type Fail = { ok: false; error: ErrorCode | "offline" | "timeout" };
 export type Result<T extends object = object> = ({ ok: true } & T) | Fail;
 
 const ACK_TIMEOUT_MS = 8000;
+/** how long the race screen stays up after you arrive, if that arrival ended the round (the win animation is 0.9 s) */
+const WIN_HOLD_MS = 1200;
 
 // One socket for the whole app (same origin; Vite proxies /socket.io in dev).
 const socket: Sock = io({ autoConnect: false });
@@ -32,6 +34,8 @@ interface Actions {
   start(): Promise<Result>;
   move(toId: string): Promise<Result>;
   undo(): Promise<Result>;
+  /** −20 points (once per place): your distance to the target; it also arrives in round:you */
+  hint(): Promise<Result<{ away: number | null }>>;
   /** show a short message at the bottom of the screen */
   toast(text: string): void;
   toastError(r: Result): void;
@@ -56,6 +60,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
+  /** until when round:end / game:end wait, so your win animation isn't cut off */
+  const holdUntil = useRef(0);
 
   const toast = useCallback((text: string) => {
     setToastText(text);
@@ -100,11 +106,21 @@ export function GameProvider({ children }: { children: ReactNode }) {
     socket.on("connect_error", on.connect_error);
     socket.on("room:state", (payload) => dispatch({ type: "room:state", payload }));
     socket.on("round:start", (payload) => dispatch({ type: "round:start", payload, now: Date.now() }));
-    socket.on("round:you", (payload) => dispatch({ type: "round:you", payload }));
+    // If you just reached the target, the round can end at once (you were the last one racing). Hold the
+    // end back briefly so the "Made it" card plays; game:end waits for the same moment, so the order holds.
+    const afterWin = (fn: () => void) => {
+      const wait = holdUntil.current - Date.now();
+      if (wait > 0) setTimeout(fn, wait);
+      else fn();
+    };
+    socket.on("round:you", (payload) => {
+      if (payload.finished && stateRef.current.you && !stateRef.current.you.finished) holdUntil.current = Date.now() + WIN_HOLD_MS;
+      dispatch({ type: "round:you", payload });
+    });
     socket.on("round:position", (payload) => dispatch({ type: "round:position", payload }));
     socket.on("round:feed", (payload) => dispatch({ type: "round:feed", payload }));
-    socket.on("round:end", (payload) => dispatch({ type: "round:end", payload }));
-    socket.on("game:end", (payload) => dispatch({ type: "game:end", payload }));
+    socket.on("round:end", (payload) => afterWin(() => dispatch({ type: "round:end", payload })));
+    socket.on("game:end", (payload) => afterWin(() => dispatch({ type: "game:end", payload })));
     if (!socket.connected) socket.connect();
     else on.connect();
     return () => {
@@ -132,6 +148,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       start: () => call("game:start"),
       move: (toId) => call("round:move", { toId }),
       undo: () => call("round:undo"),
+      hint: () => call<{ away: number | null }>("round:hint"),
       toast,
       toastError,
     }),
@@ -142,7 +159,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   return (
     <GameContext.Provider value={value}>
       {children}
-      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
+      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-16 z-50 flex justify-center px-4">
         {toastText && (
           <div className="rounded-card border-2 border-ink bg-paper-3 px-4 py-3 text-sm font-bold shadow-card">{toastText}</div>
         )}

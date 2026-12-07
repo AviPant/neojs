@@ -43,10 +43,10 @@
     text-shadow: -1.5px 0 0 var(--color-crt-r), 1.5px 0 0 var(--color-crt-c);
   }
 
-  /* Silkscreen figures, 40px and up only */
+  /* Silkscreen figures, 40px and up only. Regular, not Bold: the Bold "4" closes into a solid blob. */
   .figure {
     font-family: var(--font-outlier);
-    font-weight: 700;
+    font-weight: 400;
     font-variant-numeric: tabular-nums;
     line-height: 1;
   }
@@ -235,6 +235,164 @@
     scrollbar-width: thin;
     scrollbar-color: var(--color-rule) transparent;
   }
+
+  /* hotter / colder / arrived on the card: hard edges, transform and opacity only, all under 1 s.
+     The card is re-keyed on every step, so each class plays once per hop. */
+  .fx {
+    position: relative;
+  }
+  .fx::before {
+    content: "";
+    position: absolute;
+    inset: calc(var(--rule-bar) * -1);
+    border: var(--rule-bar) solid transparent;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+  }
+  /* hotter: the card kicks forward and an ember ring breaks away from it */
+  .fx--hotter {
+    animation: fx-pulse 420ms var(--ease-out);
+  }
+  .fx--hotter::before {
+    border-color: var(--color-accent);
+    animation: fx-ring 700ms var(--ease-out);
+  }
+  /* colder: a short shake and pixel frost in the corners */
+  .fx--colder {
+    animation: fx-shake 380ms linear;
+  }
+  .fx--colder::before {
+    border-color: var(--color-cold);
+    background-image: repeating-conic-gradient(color-mix(in oklab, var(--color-cold) 55%, transparent) 0 25%, transparent 0 50%);
+    background-size: 6px 6px;
+    mask-image: linear-gradient(var(--color-ink) 0 0), linear-gradient(var(--color-ink) 0 0), linear-gradient(var(--color-ink) 0 0),
+      linear-gradient(var(--color-ink) 0 0);
+    mask-size: 30px 30px;
+    mask-position: top left, top right, bottom left, bottom right;
+    mask-repeat: no-repeat;
+    animation: fx-frost 900ms var(--ease-out);
+  }
+  /* arrived: the card slams in and square confetti bursts out */
+  .fx--win {
+    animation: fx-slam 520ms var(--ease-out);
+  }
+  .fx-word {
+    animation: fx-word 260ms var(--ease-out);
+  }
+  .confetti {
+    position: absolute;
+    inset: 50% auto auto 50%;
+    pointer-events: none;
+  }
+  .confetti > i {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    background: var(--color-accent-2);
+    opacity: 0;
+    animation: fx-burst 900ms var(--ease-out);
+  }
+  .confetti > i:nth-child(3n + 1) {
+    background: var(--color-ink);
+  }
+  .confetti > i:nth-child(3n + 2) {
+    background: var(--color-accent);
+    outline: var(--rule-hair) solid var(--color-ink);
+  }
+
+  /* the heat bar (race panel): five cells from cold to ember, lit up to the level */
+  .heat {
+    display: inline-flex;
+    gap: var(--space-3xs);
+  }
+  .heat > i {
+    width: 10px;
+    height: 6px;
+    background: var(--color-rule);
+    transition: background-color var(--dur-micro) var(--ease-out);
+  }
+  .heat > i.on:nth-child(1) {
+    background: var(--color-cold);
+  }
+  .heat > i.on:nth-child(2) {
+    background: color-mix(in oklab, var(--color-cold), var(--color-accent) 25%);
+  }
+  .heat > i.on:nth-child(3) {
+    background: color-mix(in oklab, var(--color-cold), var(--color-accent) 50%);
+  }
+  .heat > i.on:nth-child(4) {
+    background: color-mix(in oklab, var(--color-cold), var(--color-accent) 75%);
+  }
+  .heat > i.on:nth-child(5) {
+    background: var(--color-accent);
+  }
+}
+
+@keyframes fx-pulse {
+  35% {
+    transform: scale(1.025);
+  }
+}
+@keyframes fx-ring {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  40% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.08);
+  }
+}
+@keyframes fx-shake {
+  20% {
+    transform: translateX(-6px);
+  }
+  40% {
+    transform: translateX(6px);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+@keyframes fx-frost {
+  15%,
+  70% {
+    opacity: 1;
+  }
+}
+@keyframes fx-slam {
+  from {
+    transform: scale(0.92);
+  }
+  55% {
+    transform: scale(1.04);
+  }
+}
+@keyframes fx-word {
+  from {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+@keyframes fx-burst {
+  from {
+    opacity: 1;
+    transform: translate(-50%, -50%);
+  }
+  70% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy)) rotate(90deg);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -247,5 +405,15 @@
   .tile:hover,
   .tile:active {
     translate: none;
+  }
+  /* feedback keeps its word and colour, loses the movement */
+  .fx,
+  .fx::before,
+  .fx-word,
+  .confetti > i {
+    animation: none;
+  }
+  .confetti {
+    display: none;
   }
 }

@@ -102,11 +102,20 @@ export const TOTAL_ROUNDS = 5;
 export const ROUND_MS = 90_000;
 export const MAX_PLAYERS = 6;
 export const NAME_MAX = 20;
+/** The client locks moves this long after each one (the hotter/colder animation plays meanwhile). */
+export const MOVE_COOLDOWN_MS = 1000;
+/** The server refuses a move or undo sooner than this after your last one (a little under the client's lock, for network jitter). */
+export const SERVER_COOLDOWN_MS = 800;
+/** Further than this many hops counts as "far" (the shortestPath query's limit). */
+export const MAX_DISTANCE = 6;
+
+/** How your last step changed your distance to the target. */
+export type Heat = "hotter" | "same" | "colder" | "arrived";
 
 /** Points for one player in one round, with the parts shown on the results screen. */
 export interface RoundScore {
   finished: boolean;
-  /** length of the final route */
+  /** hops taken: every move and every undo counts */
   hops: number;
   par: number;
   base: number; // 100 if finished
@@ -114,6 +123,9 @@ export interface RoundScore {
   overPar: number; // −20 per hop over par (≤ 0)
   speedBonus: number; // 0–100, in proportion to time left
   hints: number; // −20 per hint (≤ 0)
+  /** hops from the target when the round ended: 0 if finished, null if further than MAX_DISTANCE */
+  away: number | null;
+  nearBonus: number; // not finished: +40 if 1 hop away, +20 if 2 hops away
   total: number; // never below 0
 }
 
@@ -141,6 +153,8 @@ export type ErrorCode =
   | "already_finished"
   | "time_up"
   | "nothing_to_undo"
+  | "cooldown" // a move or undo too soon after your last one
+  | "hint_too_early" // before your first hop you're exactly par away, which everyone can already see
   | "no_pair" // the server couldn't find a pair for the round
   | "not_implemented";
 
@@ -189,7 +203,12 @@ export interface RoundStart {
 /** Sent only to the player it describes. */
 export interface RoundYou {
   at: Entity;
+  /** hops taken: every move and every undo counts */
   hops: number;
+  /** what your last step did: closer, same, further, or there (null before your first step) */
+  heat: Heat | null;
+  /** the hint you bought at this place: hops to the target (null = more than 6); absent if none */
+  hint?: { away: number | null };
   /** your route so far, start first */
   path: Entity[];
   /** links[i] = the relationship(s) between path[i] and path[i + 1] */
@@ -205,6 +224,8 @@ export interface RoundPosition {
   at: Entity;
   hops: number;
   finished: boolean;
+  /** 0 (cold: 5+ hops away or far) … 5 (finished); 4 = 1 hop away. A bar, never shown as a number. */
+  heat: number;
 }
 
 export interface RoundFeed {
@@ -248,7 +269,8 @@ export interface ClientToServerEvents {
   "game:start": (ack: Ack) => void;
   "round:move": (p: { toId: string }, ack: Ack) => void;
   "round:undo": (ack: Ack) => void;
-  "round:hint": (ack: Ack<{ text: string }>) => void; // optional, later
+  /** −20 points, charged once per place: how many hops you are from the target (null = more than 6). */
+  "round:hint": (ack: Ack<{ away: number | null }>) => void;
   "bot:add": (ack: Ack) => void; // optional, Day 4
 }
 

@@ -28,16 +28,23 @@ Aim to submit on the night of 11 Dec IST.
 - **Par** = the length of the shortest path between them. Pick pairs with par **3–5**.
 - A **move** = jump from your current entity to one of its direct neighbours in the graph.
   The **server validates every move** (the edge must exist). Clients never decide validity.
-- **Undo** goes back one hop. Allowed, but the clock keeps running.
-- Other players see **where** you are and your hop count, **never your planned route**.
+- **Undo** goes back one hop, and **it counts as a hop**: every move and every undo is a hop taken.
+- **Hotter / Same / Colder** after every move and undo (free): the server measures your distance to the target
+  (one shortestPath query) and compares it with the last one. The number itself is never shown for free.
+- **Hint** (−20, charged once per place; asking again before you move is free): your exact distance, "3 hops from X".
+  Not before your first hop (`hint_too_early`): at the start you are exactly par away, which is already shown.
+- **Cooldown:** the client locks moves for 1 s after each step while the feedback plays; the server refuses a move
+  or undo within 0.8 s of your last one (`cooldown`). Anti-brute-force, together with undo costing a hop.
+- Other players see **where** you are, your hop count and a **heat bar** (0–5, never a number), **never your route**.
+  Your own row has no heat bar (it would give your distance away; you get hotter/colder instead).
 - A round ends when everyone has finished or time runs out.
 - **Scoring per round:**
   - Finished: 100 points
-  - Matched par: +100
+  - Matched par (hops taken = par): +100
   - Each hop over par: −20 (the total for the round never goes below 0)
   - Speed bonus: up to +100, in proportion to time left
   - Each hint used: −20
-  - Did not finish: 0
+  - Did not finish: 1 hop away when time ran out = 40, 2 hops away = 20, further = 0 (hints still subtract, floor 0)
 - **Results screen** shows every player's route on one graph, plus the shortest route.
 
 ### Optional extra (Day 4, only if the core game works): AI opponent
@@ -222,8 +229,8 @@ materials in `web/src/index.css` (`.press`, `.press--quiet`, `.press--small`, `.
 - Players are data: server assigns slots `p1`…`p6` in join order; `playerColor(slot, isMe)` in `components/ui.tsx` maps
   them to `--color-p1…p6`; you are always acid.
 - Type: **Bungee** (uppercase) only for the wordmark and one display line per screen (`.display.split` = RGB split);
-  **Chivo** for everything else (heads 900, sentence case); **Silkscreen** (`.figure`) only for figures at 40px+ (clock,
-  hops, par, room code, points). Code (the Cypher query) uses `font-code` (system monospace).
+  **Chivo** for everything else (heads 900, sentence case); **Silkscreen Regular** (`.figure`) only for figures at 40px+
+  (clock, room code, lobby points; never Bold: its "4" fills in). Hops taken and par are **Chivo 900** tabular (user: pixel digits too hard to read there). Code (the Cypher query) uses `font-code` (system monospace).
 - Surfaces: 2px bar rules, 4px radius, square tags and inputs, hard zero-blur offset shadows, never blur or glow.
   Pressables move away from the shadow on hover and slam into it on press (reduced-motion: no movement).
 - Floor rules we keep (Hallmark): no colour/font literals outside tokens; no uppercase or letter-spaced labels or
@@ -305,7 +312,18 @@ commit → push → update this status.
   player colour **slots** `p1`…`p6` (`rooms.ts` COLORS), mapped by `playerColor()`. sloplint (render + kept): 28 FAIL / 4 REFLEX
   → 0 / 0 / 0 WARN; fresh-context finish review: 8 findings, 7 resolved, 1 partial. `.hallmark/` keeps the log + salt
   (screenshots are git-ignored). 74 tests pass. Note: Vite's watcher can miss `sed -i` edits on Windows; use the Edit tool or touch the file.
-- [ ] **Now: Results screen**, then game-end screen (in the Arcade system; Cypher block in `font-code`).
+- [x] Hotter/colder + hint + cooldown + heat bars + partial points (user-checked in two tabs). Follow-ups also checked:
+  hint disabled before the first hop (`hint_too_early`), hops/par in Chivo 900, clock in a fixed-height box (sticky top bar),
+  offline banner moved to the bottom. Server: `graph.distance()`, `Game` runs track `hops` (taken), `away`, `heat`, `lastStepAt`, `hinted`;
+  `heatOf()` / `heatLevel()` in `game.ts`; `round:hint` acks `{away}`; `RoundYou.heat/hint`, `RoundPosition.heat`,
+  `RoundScore.away/nearBonus`, `MOVE_COOLDOWN_MS` 1000 / `SERVER_COOLDOWN_MS` 800. Web: feedback word (Bungee, the race
+  screen's one display line) + `.fx--hotter/colder/win` (hard edges, <1 s, reduced motion = word and colour only;
+  `--color-cold` is a status token), explainer once per game (`state.tip`/`showTip()`), `round:end`/`game:end` held
+  1.2 s after your own arrival so the win plays. 83 tests pass. Note: this PC has Windows animation effects off, so
+  browsers here report reduced motion (no movement); headless checks force motion on with `Emulation.setEmulatedMedia`.
+- [ ] **Now: results screen + game-end screen** (plan approved): round 5 results held 10 s before `game:end`, `serverNow`
+  on `round:end`, dev-only `ROUNDS` / `ROUND_SECONDS`, react-force-graph-2d route graph, score bars, Cypher with params,
+  podium + rounds table + Play again.
 
 Day 2 (server):
 - `shared/types.ts`: full Socket.IO contract (`ClientToServerEvents`, `ServerToClientEvents`, acks `{ok, error?}`,
@@ -322,7 +340,7 @@ Day 2 (server):
 - Deps: express, socket.io; dev: socket.io-client, @types/express. `ws` under engine.io-client pinned ^8.23.1 via `overrides`.
 - Stadiums restored (after Day 2): all 14 IPL home grounds are kept, each with a LOCATED_IN city (resolved by climbing Wikidata P131/P36/P276; Arun Jaitley Stadium → New Delhi via overrides). Stadiums are not in the pickPair pool. 65 tests pass.
 
-Day 2 decisions: hops = length of final route (undo costs only time). A round ends when all *connected* players finished or time is up.
+Day 2 decisions (hops rule replaced on Day 3: hops = hops taken, undo counts; see Game rules). A round ends when all *connected* players finished or time is up.
 Pair mix alternates per round from a random first value. Late joiners watch the current round and play from the next.
 Host passes to the earliest-joined connected player on `room:leave` or after the 60 s grace; a refresh keeps host.
 10 s results pause between rounds, then the next round starts automatically.
