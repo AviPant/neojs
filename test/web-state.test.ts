@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Entity, RoomState, RoundEnd, RoundStart, RoundYou } from "@sdr/shared/types";
-import { initialState, reducer, screenOf, secondsLeft, showTip, type Action, type State } from "../web/src/state";
+import { initialState, reducer, screenOf, secondsLeft, secondsUntil, showTip, type Action, type State } from "../web/src/state";
 
 const A: Entity = { id: "Q1", name: "Start", kind: "Person", fame: 10 };
 const B: Entity = { id: "Q2", name: "Target", kind: "Film", fame: 10 };
@@ -18,7 +18,7 @@ const start = (round = 1, endsAt = 100_000): RoundStart => ({
 const you: RoundYou = { at: A, hops: 0, heat: null, path: [A], links: [], neighbours: [], finished: false };
 const end = (round = 1): RoundEnd => ({
   round, totalRounds: 5, shortest: { ids: ["Q1", "Q2"], names: ["Start", "Target"], rels: ["ACTED_IN"], len: 1 },
-  cypher: "MATCH …", routes: {}, scores: {}, nodes: {},
+  cypher: "MATCH …", routes: {}, scores: {}, nodes: {}, links: {}, nextAt: 60_000, serverNow: 50_000,
 });
 
 const run = (...actions: Action[]): State => actions.reduce(reducer, initialState);
@@ -45,7 +45,7 @@ describe("web state", () => {
     expect(screenOf(s)).toBe("lobby");
     s = reducer(reducer(s, { type: "room:state", payload: room("playing", 1) }), { type: "round:start", payload: start(), now: 10_000 });
     expect(screenOf(s)).toBe("race");
-    s = reducer(reducer(s, { type: "round:end", payload: end() }), { type: "room:state", payload: room("results", 1) });
+    s = reducer(reducer(s, { type: "round:end", payload: end(), now: 0 }), { type: "room:state", payload: room("results", 1) });
     expect(screenOf(s)).toBe("results");
     s = reducer(s, { type: "room:state", payload: room("ended", 1) });
     expect(screenOf(s)).toBe("results"); // until game:end arrives
@@ -69,7 +69,7 @@ describe("web state", () => {
   });
 
   it("keeps a history of round results; a new game clears it", () => {
-    let s = run({ type: "round:end", payload: end(1) }, { type: "round:end", payload: end(2) }, { type: "round:end", payload: end(2) });
+    let s = run({ type: "round:end", payload: end(1), now: 0 }, { type: "round:end", payload: end(2), now: 0 }, { type: "round:end", payload: end(2), now: 0 });
     expect(s.history.map((h) => h.round)).toEqual([1, 2]);
     s = reducer(s, { type: "round:start", payload: start(1, 999_000), now: 0 });
     expect(s.history).toEqual([]);
@@ -85,6 +85,15 @@ describe("web state", () => {
   it("leaving resets everything but the connection", () => {
     const s = run({ type: "connection", status: "online" }, { type: "joined", playerId: "p1", code: "AB12" }, { type: "left" });
     expect(s).toEqual({ ...initialState, connection: "online" });
+  });
+
+  it("the next-round countdown works from round:end alone (after a refresh there is no round:start)", () => {
+    // local clock is 7 s ahead of the server; the round ended at server 50 s, next round at server 60 s
+    const s = run({ type: "round:end", payload: end(1), now: 57_000 });
+    expect(s.endOffset).toBe(-7_000);
+    expect(secondsUntil(s.lastEnd!.nextAt, s.endOffset, 57_000)).toBe(10);
+    expect(secondsUntil(s.lastEnd!.nextAt, s.endOffset, 63_500)).toBe(4);
+    expect(secondsUntil(s.lastEnd!.nextAt, s.endOffset, 90_000)).toBe(0);
   });
 
   it("the timer uses the server clock, whatever the local clock says", () => {

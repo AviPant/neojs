@@ -119,7 +119,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
     });
     socket.on("round:position", (payload) => dispatch({ type: "round:position", payload }));
     socket.on("round:feed", (payload) => dispatch({ type: "round:feed", payload }));
-    socket.on("round:end", (payload) => afterWin(() => dispatch({ type: "round:end", payload })));
+    // `now` is taken when it arrives (the server time in it is for that moment), not after the win hold
+    socket.on("round:end", (payload) => {
+      const now = Date.now();
+      afterWin(() => dispatch({ type: "round:end", payload, now }));
+    });
     socket.on("game:end", (payload) => afterWin(() => dispatch({ type: "game:end", payload })));
     if (!socket.connected) socket.connect();
     else on.connect();

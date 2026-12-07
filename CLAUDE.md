@@ -294,7 +294,7 @@ Functionality **25** · Usefulness **20** · Documentation **15** · Creativity 
 | **Dec 10** | Results screen (route graph + Cypher), 5-round game, polish. AI opponent **only if on schedule** | Full 5-round game works end to end |
 | **Dec 11** | README, screenshots, demo video, Devpost submission | Fresh clone + README steps works on another machine |
 
-Current status: **Day 3 in progress** (plan approved). 73 tests pass. Order: lobby → race → results → game end.
+Current status: **Day 3 done** (all four screens user-checked). 85 tests pass. Next: Day 4 (5-round game end to end, polish, AI opponent only if on schedule).
 Workflow per screen: build → start `npm run dev` → give the user exact two-tab test steps → **wait for their OK** →
 commit → push → update this status.
 - [x] Landing + lobby (user-checked in two tabs). `web/`: Vite 8 + React 19 + Tailwind 4 (`@tailwindcss/vite`),
@@ -321,9 +321,15 @@ commit → push → update this status.
   `--color-cold` is a status token), explainer once per game (`state.tip`/`showTip()`), `round:end`/`game:end` held
   1.2 s after your own arrival so the win plays. 83 tests pass. Note: this PC has Windows animation effects off, so
   browsers here report reduced motion (no movement); headless checks force motion on with `Emulation.setEmulatedMedia`.
-- [ ] **Now: results screen + game-end screen** (plan approved): round 5 results held 10 s before `game:end`, `serverNow`
-  on `round:end`, dev-only `ROUNDS` / `ROUND_SECONDS`, react-force-graph-2d route graph, score bars, Cypher with params,
-  podium + rounds table + Play again.
+- [x] Results screen + game-end screen (user-checked). `web/src/components/results/`: Results.tsx (shortest-route band,
+  route graph, score bars out of 300 with penalties cut in ember, "N hops away when time ran out", Cypher with real params,
+  route text per player), RouteGraph.tsx (react-force-graph-2d, lazy chunk; a fixed "metro map" layout, not a simulation:
+  shortest route a straight line, each player's detours on their own lane, shared hops curved apart, labels shortened to
+  fit; canvas colours resolved from the tokens via a 1x1 canvas, fresh probe per colour because base.css eases colour),
+  Final.tsx (podium, round-by-round table, Play again / Leave), parts.tsx. Server: the last round's results also stay up
+  10 s before `game:end`; `round:end` carries `serverNow` (added on every send, resync too), `nextAt` always set, and
+  `links` ("from|to" → rels) for every hop on every route. Dev-only `ROUNDS` / `ROUND_SECONDS` env (in `.env.example`).
+  Podium totals in Chivo 900. Race test: "play again" from a finished game.
 
 Day 2 (server):
 - `shared/types.ts`: full Socket.IO contract (`ClientToServerEvents`, `ServerToClientEvents`, acks `{ok, error?}`,

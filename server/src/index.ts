@@ -128,7 +128,15 @@ if (isMain) {
     // no .env file: fine, the game needs no settings
   }
   const port = Number(process.env.PORT) || 3000;
-  const server = createServer();
+  // Testing shortcut (defaults: 5 rounds of 90 s): ROUNDS=2 ROUND_SECONDS=30 npm run dev
+  const envInt = (name: string, min: number, max: number) => {
+    const v = Number(process.env[name]);
+    return Number.isInteger(v) && v >= min && v <= max ? v : undefined;
+  };
+  const rounds = envInt("ROUNDS", 1, 10);
+  const roundSeconds = envInt("ROUND_SECONDS", 10, 600);
+  const server = createServer({ ...(rounds ? { rounds } : {}), ...(roundSeconds ? { roundMs: roundSeconds * 1000 } : {}) });
+  if (rounds || roundSeconds) console.log(`Testing settings: ${rounds ?? 5} rounds of ${roundSeconds ?? 90} s`);
   const { stats } = server.graph;
   server
     .listen(port)

@@ -244,8 +244,12 @@ export interface RoundEnd {
   scores: Record<string, RoundScore>;
   /** every entity on any route, so the client can draw them */
   nodes: Record<string, Entity>;
-  /** when the next round starts (absent after the last round) */
-  nextAt?: number;
+  /** how each hop on any route connects, keyed "fromId|toId" in the direction it was taken */
+  links: Record<string, NeighbourRel[]>;
+  /** server time when the next round starts, or (after the last round) when the final standings appear */
+  nextAt: number;
+  /** server time when this was sent, so the countdown works even after a refresh (no round:start to sync from) */
+  serverNow: number;
 }
 
 export interface RoundSummary {

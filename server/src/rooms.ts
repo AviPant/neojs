@@ -77,7 +77,8 @@ interface Room {
   game: Game | null;
   /** round-end or next-round timer */
   timer: unknown;
-  lastEnd: RoundEnd | null;
+  /** the last round:end, without serverNow (added on every send) */
+  lastEnd: Omit<RoundEnd, "serverNow"> | null;
   seq: number;
 }
 
@@ -358,7 +359,7 @@ export class Rooms {
         if (pos && other.id !== player.id) socket.emit("round:position", { playerId: other.id, ...pos });
       }
     } else if (room.lastEnd) {
-      socket.emit("round:end", room.lastEnd);
+      socket.emit("round:end", { ...room.lastEnd, serverNow: this.clock.now() });
       if (room.status === "ended") socket.emit("game:end", this.gameEnd(room));
     }
   }
@@ -454,16 +455,13 @@ export class Rooms {
     const res = game.endRound(this.clock.now());
     if (!res) return;
     const last = game.phase === "over";
-    const nextAt = last ? undefined : this.clock.now() + this.betweenMs;
-    room.lastEnd = { ...res, totalRounds: game.totalRounds, cypher: CYPHER.shortestPath, ...(nextAt ? { nextAt } : {}) };
+    const now = this.clock.now();
+    room.lastEnd = { ...res, totalRounds: game.totalRounds, cypher: CYPHER.shortestPath, nextAt: now + this.betweenMs };
     room.status = "results";
-    this.io.to(room.code).emit("round:end", room.lastEnd);
-
-    if (last) this.endGame(room);
-    else {
-      this.broadcastState(room);
-      this.setTimer(room, this.betweenMs, () => this.beginRound(room));
-    }
+    this.io.to(room.code).emit("round:end", { ...room.lastEnd, serverNow: now });
+    this.broadcastState(room);
+    // After the last round its results stay up too, then the final standings.
+    this.setTimer(room, this.betweenMs, () => (last ? this.endGame(room) : this.beginRound(room)));
   }
 
   private endGame(room: Room): void {

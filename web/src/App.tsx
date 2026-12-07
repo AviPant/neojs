@@ -1,10 +1,14 @@
-import { useEffect } from "react";
+import { Suspense, lazy, useEffect } from "react";
 import { useGame } from "./game";
 import { screenOf } from "./state";
 import { Landing } from "./components/Landing";
 import { Lobby } from "./components/Lobby";
 import { Race } from "./components/race/Race";
-import { Brand, Well } from "./components/ui";
+import { Brand } from "./components/ui";
+
+// the results screens (and the graph library they draw with) load only when a round ends
+const Results = lazy(() => import("./components/results/Results"));
+const Final = lazy(() => import("./components/results/Final"));
 
 export function App() {
   const { state } = useGame();
@@ -29,32 +33,20 @@ export function App() {
       {screen === "landing" && <Landing />}
       {screen === "lobby" && <Lobby />}
       {screen === "race" && <Race />}
-      {(screen === "results" || screen === "final") && <ComingNext screen={screen} />}
+      {(screen === "results" || screen === "final") && (
+        <Suspense fallback={<Loading />}>{screen === "results" ? <Results /> : <Final />}</Suspense>
+      )}
     </>
   );
 }
 
-/** Placeholder until the results and game-end screens are built. */
-function ComingNext({ screen }: { screen: string }) {
-  const { state } = useGame();
+function Loading() {
   return (
-    <div className="flex min-h-full flex-col">
-      <header className="border-b-2 border-rule px-4 py-3 sm:px-8">
+    <div className="flex min-h-full items-center justify-center p-6">
+      <span className="flex items-center gap-3 text-ink-2">
         <Brand />
-      </header>
-      <main className="flex flex-1 items-center justify-center p-6">
-        <Well className="max-w-md p-8">
-          <h1 className="text-2xl font-black">
-            Round {state.round?.round ?? state.room?.round} of {state.room?.totalRounds}
-          </h1>
-          {state.round && (
-            <p className="mt-2 text-ink-2">
-              {state.round.start.name} to {state.round.target.name}, par {state.round.par}.
-            </p>
-          )}
-          <p className="mt-4 text-sm text-muted">The {screen} screen is next on the build list.</p>
-        </Well>
-      </main>
+        Loading results…
+      </span>
     </div>
   );
 }

@@ -118,7 +118,7 @@ describe("a full round with three players", () => {
     expect(server.rooms.state((await alice.waitFor("room:state")).code)!.status).toBe("playing"); // still waiting for Cara
 
     // Time runs out.
-    server.clock.advance(R);
+    server.clock.advance(s.endsAt - server.clock.now()); // exactly to time-up (not past the 10 s results pause)
     const ends = await Promise.all([alice, bob!, cara!].map((p) => p.waitFor("round:end")));
     const end = ends[0]!;
     expect(end.shortest.len).toBe(s.par);
@@ -133,9 +133,17 @@ describe("a full round with three players", () => {
     expect(end.scores[bobId!]).toMatchObject({ finished: true, hops: s.par, parBonus: 100, overPar: 0, speedBonus: speed(bobUsed), total: bobTotal });
     expect(end.scores[caraId!]).toMatchObject({ finished: false, away: 1, nearBonus: 40, total: 40 });
     for (const id of route) expect(end.nodes[id]?.name).toBeTruthy();
+    for (const r of [...Object.values(end.routes), end.shortest.ids])
+      for (let i = 1; i < r.length; i++) expect(end.links[`${r[i - 1]}|${r[i]}`]?.length).toBeGreaterThan(0);
 
-    // One-round game: game over with a sorted leaderboard.
+    // The last round's results stay up for 10 s too; then the game is over with a sorted leaderboard.
+    expect(end.serverNow).toBe(s.endsAt); // ended by the round timer
+    expect(end.nextAt - end.serverNow).toBe(10_000);
+    expect((await alice.waitFor("room:state", (st) => st.status === "results")).players.find((p) => p.id === bobId)!.score).toBe(bobTotal);
+    expect(cara!.events("game:end")).toHaveLength(0);
+    server.clock.advance(10_000);
     const over = await cara!.waitFor("game:end");
+    expect((await alice.waitFor("room:state", (st) => st.status === "ended")).status).toBe("ended");
     expect(over.leaderboard.map((e) => [e.name, e.total])).toEqual([["Bob", bobTotal], ["Alice", aliceTotal], ["Cara", 40]]);
     expect(over.rounds).toEqual([{ round: 1, start: s.start, target: s.target, par: s.par }]);
 
@@ -149,6 +157,30 @@ describe("a full round with three players", () => {
     const feed = alice.events("round:feed").map((f) => f.text);
     expect(feed).toContain(`Alice reached ${s.target.name} in ${s.par + 2} hops!`);
     expect(feed.filter((t) => t === "Alice used a hint")).toHaveLength(1);
+  });
+
+  it("play again: after the final standings the host starts a fresh game", async () => {
+    const { host: alice, others: [bob], ids: [aliceId] } = await room("Alice", "Bob");
+    expect(await alice.call("game:start")).toEqual({ ok: true });
+    const s = await alice.waitFor("round:start");
+    const route = graph.shortestPath(s.start.id, s.target.id)!.ids;
+    for (const [i, to] of route.slice(1).entries()) {
+      if (i > 0) server.clock.advance(1000);
+      expect(await alice.call("round:move", { toId: to })).toEqual({ ok: true });
+    }
+    server.clock.advance(s.endsAt - server.clock.now()); // time up: Bob never finishes
+    await alice.waitFor("round:end");
+    expect(await alice.call("game:start")).toEqual({ ok: false, error: "already_playing" }); // results still up
+    server.clock.advance(10_000);
+    const over = await alice.waitFor("game:end");
+    expect(over.leaderboard.find((e) => e.playerId === aliceId)!.total).toBeGreaterThan(0);
+
+    expect(await bob!.call("game:start")).toEqual({ ok: false, error: "not_host" });
+    const m = alice.mark();
+    expect(await alice.call("game:start")).toEqual({ ok: true });
+    expect((await alice.waitFor("round:start", () => true, m)).round).toBe(1);
+    const st = await alice.waitFor("room:state", (x) => x.status === "playing", m);
+    expect(st.players.map((p) => p.score)).toEqual([0, 0]); // a fresh game: totals back to 0
   });
 });
 

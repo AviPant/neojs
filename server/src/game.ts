@@ -123,6 +123,7 @@ export interface RoundResult {
   routes: Record<string, string[]>;
   scores: Record<string, RoundScore>;
   nodes: Record<string, Entity>;
+  links: Record<string, NeighbourRel[]>;
 }
 
 export interface YouView {
@@ -318,14 +319,23 @@ export class Game {
     const scores: Record<string, RoundScore> = {};
     const routes: Record<string, string[]> = {};
     const nodes: Record<string, Entity> = {};
+    const links: Record<string, NeighbourRel[]> = {};
     const keep = (id: string) => {
       const n = this.graph.getNode(id);
       if (n) nodes[id] = n;
+    };
+    // how each hop on any route connects, read from where the route stood ("from|to")
+    const link = (ids: string[]) => {
+      for (let i = 1; i < ids.length; i++) {
+        const key = `${ids[i - 1]}|${ids[i]}`;
+        links[key] ??= this.graph.relsBetween(ids[i - 1]!, ids[i]!);
+      }
     };
 
     for (const [id, run] of this.runs) {
       routes[id] = [...run.path];
       run.path.forEach(keep);
+      link(run.path);
       scores[id] = scoreRound({
         finished: run.finishedAt !== null,
         hops: run.hops,
@@ -337,10 +347,11 @@ export class Game {
       });
     }
     info.pair.path.ids.forEach(keep);
+    link(info.pair.path.ids);
 
     this.scores.push(scores);
     this.phase = this.round >= this.totalRounds ? "over" : "between";
-    return { round: info.round, shortest: info.pair.path, routes, scores, nodes };
+    return { round: info.round, shortest: info.pair.path, routes, scores, nodes, links };
   }
 
   // ---------- views ----------

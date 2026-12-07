@@ -32,6 +32,8 @@ export interface State {
   positions: Record<string, RoundPosition>;
   feed: FeedItem[];
   lastEnd: RoundEnd | null;
+  /** add to Date.now() to get server time, taken from the last round:end (works after a refresh, too) */
+  endOffset: number;
   /** every round:end of this game, in order (lost on refresh; game:end carries a summary) */
   history: RoundEnd[];
   final: GameEnd | null;
@@ -51,6 +53,7 @@ export const initialState: State = {
   positions: {},
   feed: [],
   lastEnd: null,
+  endOffset: 0,
   history: [],
   final: null,
   feedSeq: 0,
@@ -67,7 +70,7 @@ export type Action =
   | { type: "round:you"; payload: RoundYou }
   | { type: "round:position"; payload: RoundPosition }
   | { type: "round:feed"; payload: RoundFeed }
-  | { type: "round:end"; payload: RoundEnd }
+  | { type: "round:end"; payload: RoundEnd; now: number }
   | { type: "game:end"; payload: GameEnd };
 
 const FEED_MAX = 50;
@@ -127,7 +130,7 @@ export function reducer(state: State, action: Action): State {
     case "round:end": {
       const p = action.payload;
       const history = [...state.history.filter((h) => h.round !== p.round), p].sort((a, b) => a.round - b.round);
-      return { ...state, lastEnd: p, history };
+      return { ...state, lastEnd: p, history, endOffset: p.serverNow - action.now };
     }
 
     case "game:end":
@@ -154,6 +157,11 @@ export function screenOf(s: State): Screen {
 /** Whether to show the hotter/colder explainer under the card right now. */
 export function showTip(s: State): boolean {
   return s.tip !== null && s.tip !== "done" && s.tip.atStep === s.step;
+}
+
+/** Whole seconds until a server time `at` (e.g. RoundEnd.nextAt), never below 0. */
+export function secondsUntil(at: number, offset: number, now: number): number {
+  return Math.max(0, Math.ceil((at - (now + offset)) / 1000));
 }
 
 /** Seconds left in the round, using the server clock. */

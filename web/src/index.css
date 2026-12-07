@@ -224,6 +224,14 @@
     color: var(--color-ink-2);
   }
 
+  /* score bars (results): speed is a lighter acid, points taken off are ember hatching cut over the end */
+  .bar-speed {
+    background: color-mix(in oklab, var(--color-accent-2) 55%, var(--color-paper));
+  }
+  .bar-cut {
+    background: repeating-linear-gradient(135deg, var(--color-accent) 0 3px, var(--color-paper) 3px 6px);
+  }
+
   /* an ink link with the acid underline */
   .link {
     color: var(--color-ink);
