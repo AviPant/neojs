@@ -33,9 +33,12 @@ async function room(...labels: string[]) {
   return { code: created.code, host: host!, others: rest, ids: [created.playerId, ...joined.map((j) => j.playerId)], tokens: [created.token, ...joined.map((j) => j.token)] };
 }
 
-/** A neighbour of `id` (not `avoid`) that is no closer to `target` than `id` is (`d` hops). */
-const notCloser = (id: string, avoid: string, target: string, d: number) =>
-  graph.neighbours(id, { limit: 100 }).find((n) => n.id !== avoid && (graph.distance(n.id, target) ?? 99) >= d)!.id;
+/** A neighbour of `id` (not `avoid`), preferably one no closer to `target` than `id` is (`d` hops).
+ *  Some starts have only closer neighbours; then any other one does (the test computes the expected heat). */
+const notCloser = (id: string, avoid: string, target: string, d: number) => {
+  const others = graph.neighbours(id, { limit: 1000 }).filter((n) => n.id !== avoid);
+  return (others.find((n) => (graph.distance(n.id, target) ?? 99) >= d) ?? others[0]!).id;
+};
 
 afterEach(() => {
   for (const p of players) p.close();
