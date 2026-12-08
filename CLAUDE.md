@@ -309,7 +309,7 @@ Functionality **25** · Usefulness **20** · Documentation **15** · Creativity 
 
 Current status: **Day 3 done** (all four screens user-checked). Persistent store + README template done (8 Dec).
 Explore mode done (user-checked, 8 Dec). 100 tests pass. Next: Day 4 (5-round game end to end, polish, AI opponent only
-if on schedule). Still open: GitHub topics `relate` + `relate-neo4j-hackathon` (`gh` is not installed on this PC).
+if on schedule). GitHub topics `relate` + `relate-neo4j-hackathon` set (gh CLI at C:Program FilesGitHub CLI, logged in as AviPant).
 Workflow per screen: build → start `npm run dev` → give the user exact two-tab test steps → **wait for their OK** →
 commit → push → update this status.
 - [x] Landing + lobby (user-checked in two tabs). `web/`: Vite 8 + React 19 + Tailwind 4 (`@tailwindcss/vite`),
