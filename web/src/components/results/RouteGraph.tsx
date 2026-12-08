@@ -29,6 +29,8 @@ interface GLink {
   color: string;
   width: number;
   curve: number;
+  /** the DrawnRoute this hop belongs to */
+  route: string;
 }
 
 /** Turn any CSS colour (oklch tokens included) into rgb() the canvas surely understands, by painting one pixel. */
@@ -60,9 +62,44 @@ function resolveColors(values: string[]): Record<string, string> {
   return out;
 }
 
-const TOKENS = ["var(--color-ink)", "var(--color-ink-2)", "var(--color-muted)", "var(--color-paper)", "var(--color-accent)", "var(--color-accent-2)", "var(--color-rule)"];
+const TOKENS = [
+  "var(--color-ink)",
+  "var(--color-ink-2)",
+  "var(--color-muted)",
+  "var(--color-paper)",
+  "var(--color-accent)",
+  "var(--color-accent-2)",
+  "var(--color-rule)",
+];
 
-export function RouteGraph({ routes, nodes, startId, targetId, label }: { routes: DrawnRoute[]; nodes: Record<string, Entity>; startId: string; targetId: string; label: string }) {
+/** "rgb(r, g, b)" (what resolveColors returns) with an alpha */
+const fade = (rgb: string, a: number) => (rgb.startsWith("rgb(") ? `rgba(${rgb.slice(4, -1)}, ${a})` : rgb);
+/** how strongly the routes that aren't highlighted still show */
+const DIM = 0.14;
+
+/** Small rectangle with 2px corners (screen pixels), or a plain one where roundRect is missing. */
+function boxPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  if (typeof ctx.roundRect === "function") ctx.roundRect(x, y, w, h, r);
+  else ctx.rect(x, y, w, h);
+}
+
+export function RouteGraph({
+  routes,
+  nodes,
+  startId,
+  targetId,
+  label,
+  highlight = null,
+}: {
+  routes: DrawnRoute[];
+  nodes: Record<string, Entity>;
+  startId: string;
+  targetId: string;
+  label: string;
+  /** key of one route to pick out: the others dim (null: all at full strength) */
+  highlight?: string | null;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const fg = useRef<ForceGraphMethods<NodeObject<GNode>, LinkObject<GNode, GLink>>>(undefined);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
@@ -108,7 +145,8 @@ export function RouteGraph({ routes, nodes, startId, targetId, label }: { routes
         pending.forEach((id, j) => {
           let x: number;
           if (next && Math.abs(next.fx! - x0) >= gap * 0.5) x = x0 + ((next.fx! - x0) * (j + 1)) / (m + 1);
-          else if (next) x = x0 + (j - (m - 1) / 2) * gap * 0.6; // out and back to the same stop
+          else if (next)
+            x = x0 + (j - (m - 1) / 2) * gap * 0.6; // out and back to the same stop
           else x = x0 + gap * 0.6 * (j + 1); // the route ended off the line: carry on to the right
           place(id, x, y, y < 0);
         });
@@ -137,7 +175,7 @@ export function RouteGraph({ routes, nodes, startId, targetId, label }: { routes
         seen.set(pair, k + 1);
         // 0, +0.2, −0.2, +0.4…; the sign follows the drawing direction so "+" is always the same side
         const step = k === 0 ? 0 : Math.ceil(k / 2) * 0.2 * (k % 2 ? 1 : -1);
-        links.push({ source: a, target: b, color: r.color, width: r.shortest ? 6 : 3, curve: a < b ? step : -step });
+        links.push({ source: a, target: b, color: r.color, width: r.shortest ? 6 : 3, curve: a < b ? step : -step, route: r.key });
       }
     }
     // labels on the same row and the same side must not run into each other
@@ -152,6 +190,13 @@ export function RouteGraph({ routes, nodes, startId, targetId, label }: { routes
     }
     return { nodes: all, links };
   }, [routes, nodes, startId, targetId]);
+
+  // the stops of the highlighted route (everything else dims)
+  const lit = useMemo(() => {
+    const r = highlight ? routes.find((x) => x.key === highlight) : undefined;
+    return r ? new Set(r.ids) : null;
+  }, [routes, highlight]);
+  const isLit = (id: string) => !lit || lit.has(id);
 
   // fit whenever the box changes size or the routes change (after the canvas has taken its new size)
   useEffect(() => {
@@ -174,8 +219,11 @@ export function RouteGraph({ routes, nodes, startId, targetId, label }: { routes
           // every node is pinned: nothing moves, so there is nothing to reduce for reduced motion
           cooldownTicks={0}
           onEngineStop={() => fg.current?.zoomToFit(0, 36)}
-          linkColor={(l) => colors[l.color] ?? l.color}
-          linkWidth={(l) => l.width}
+          linkColor={(l) => {
+            const c = colors[l.color] ?? l.color;
+            return highlight && l.route !== highlight ? fade(c, DIM) : c;
+          }}
+          linkWidth={(l) => (highlight && l.route === highlight ? Math.max(l.width, 5) : l.width)}
           linkCurvature={(l) => l.curve}
           nodeCanvasObject={(n, ctx, scale) => {
             const x = n.x ?? 0;
@@ -183,38 +231,68 @@ export function RouteGraph({ routes, nodes, startId, targetId, label }: { routes
             // sizes in screen pixels, whatever the zoom
             const s = (n.role === "start" || n.role === "target" ? 16 : 11) / scale;
             // square stops, like the score line: the target filled ember, the start outlined acid
+            ctx.globalAlpha = isLit(n.id) ? 1 : DIM + 0.1;
             ctx.lineWidth = 2.5 / scale;
             ctx.fillStyle = n.role === "target" ? colors["var(--color-accent)"]! : colors["var(--color-paper)"]!;
             ctx.strokeStyle =
-              n.role === "target" ? colors["var(--color-accent)"]! : n.role === "start" ? colors["var(--color-accent-2)"]! : n.role === "spine" ? colors["var(--color-accent)"]! : colors["var(--color-ink-2)"]!;
+              n.role === "target"
+                ? colors["var(--color-accent)"]!
+                : n.role === "start"
+                  ? colors["var(--color-accent-2)"]!
+                  : n.role === "spine"
+                    ? colors["var(--color-accent)"]!
+                    : colors["var(--color-ink-2)"]!;
             ctx.fillRect(x - s / 2, y - s / 2, s, s);
             ctx.strokeRect(x - s / 2, y - s / 2, s, s);
-
-            const end = n.role === "start" || n.role === "target";
-            const fontPx = (end ? 14 : 12) / scale;
-            ctx.font = `${end ? 900 : 700} ${fontPx}px Chivo, sans-serif`;
-            // the end names run inward, so they never fall off the edge
-            ctx.textAlign = n.role === "start" ? "left" : n.role === "target" ? "right" : "center";
-            const tx = n.role === "start" ? x - s / 2 : n.role === "target" ? x + s / 2 : x;
-            ctx.textBaseline = n.up ? "bottom" : "top";
-            // shorten the name to the room before the next label on its side (in screen pixels)
-            const maxPx = Math.min(220, n.room * scale - 10) / scale;
-            let text = n.name;
-            if (ctx.measureText(text).width > maxPx) {
-              while (text.length > 3 && ctx.measureText(`${text}…`).width > maxPx) text = text.slice(0, -1);
-              text = `${text.trimEnd()}…`;
-            }
-            const ty = n.up ? y - s / 2 - 5 / scale : y + s / 2 + 5 / scale;
-            // a ground-coloured halo keeps names readable where lines cross them
-            ctx.lineWidth = 5 / scale;
-            ctx.lineJoin = "round";
-            ctx.strokeStyle = colors["var(--color-paper)"]!;
-            ctx.strokeText(text, tx, ty);
-            ctx.fillStyle = end ? colors["var(--color-ink)"]! : colors["var(--color-ink-2)"]!;
-            ctx.fillText(text, tx, ty);
+            ctx.globalAlpha = 1;
+          }}
+          // the names go on last, each on its own small ground-coloured box, so no line ever runs through the text;
+          // the highlighted route's names are drawn after the dimmed ones, so they win any overlap
+          onRenderFramePost={(ctx, scale) => {
+            const order = lit ? [...data.nodes].sort((a, b) => Number(isLit(a.id)) - Number(isLit(b.id))) : data.nodes;
+            for (const n of order) drawLabel(ctx, scale, n);
           }}
         />
       )}
     </div>
   );
+
+  function drawLabel(ctx: CanvasRenderingContext2D, scale: number, n: NodeObject<GNode>) {
+    const x = n.x ?? 0;
+    const y = n.y ?? 0;
+    const s = (n.role === "start" || n.role === "target" ? 16 : 11) / scale;
+
+    const end = n.role === "start" || n.role === "target";
+    const fontPx = (end ? 14 : 12) / scale;
+    ctx.font = `${end ? 900 : 700} ${fontPx}px Chivo, sans-serif`;
+    // the end names run inward, so they never fall off the edge
+    ctx.textAlign = n.role === "start" ? "left" : n.role === "target" ? "right" : "center";
+    const tx = n.role === "start" ? x - s / 2 : n.role === "target" ? x + s / 2 : x;
+    ctx.textBaseline = n.up ? "bottom" : "top";
+    // shorten the name to the room before the next label on its side (in screen pixels; the box needs some too)
+    const padX = 4 / scale;
+    const padY = 2 / scale;
+    const maxPx = Math.min(220, n.room * scale - 18) / scale;
+    let text = n.name;
+    if (ctx.measureText(text).width > maxPx) {
+      while (text.length > 3 && ctx.measureText(`${text}…`).width > maxPx) text = text.slice(0, -1);
+      text = `${text.trimEnd()}…`;
+    }
+    const ty = n.up ? y - s / 2 - 6 / scale : y + s / 2 + 6 / scale;
+    const w = ctx.measureText(text).width;
+    const h = fontPx * 1.2;
+    const left = ctx.textAlign === "left" ? tx : ctx.textAlign === "right" ? tx - w : tx - w / 2;
+    const top = n.up ? ty - h : ty;
+    // the box is always solid (a see-through box would let the lines back in); only its edge and the name dim
+    boxPath(ctx, left - padX, top - padY, w + 2 * padX, h + 2 * padY, 2 / scale);
+    ctx.fillStyle = colors["var(--color-paper)"]!;
+    ctx.fill();
+    ctx.globalAlpha = isLit(n.id) ? 1 : DIM + 0.16;
+    ctx.lineWidth = 1 / scale;
+    ctx.strokeStyle = colors["var(--color-rule)"]!;
+    ctx.stroke();
+    ctx.fillStyle = end ? colors["var(--color-ink)"]! : colors["var(--color-ink-2)"]!;
+    ctx.fillText(text, tx, n.up ? ty - h * 0.08 : ty + h * 0.08);
+    ctx.globalAlpha = 1;
+  }
 }

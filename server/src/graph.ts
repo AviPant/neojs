@@ -5,6 +5,7 @@ import {
   isRelType,
   type Category,
   type Entity,
+  type ExploreResult,
   type GraphJson,
   type Neighbour,
   type NeighbourRel,
@@ -36,6 +37,10 @@ LIMIT $limit`,
 WITH n, COUNT { (n)--() } AS degree
 WHERE degree > $hubDegree
 RETURN n.id AS id`,
+  /** Explore mode: every shortest route (capped by $limit: a pair joined through a hub can have hundreds). */
+  allShortestPaths: `MATCH p = allShortestPaths((a:Entity {id: $from})-[*..6]-(b:Entity {id: $to}))
+RETURN [n IN nodes(p) | n.id] AS ids
+LIMIT $limit`,
   /** Does ANY shortest route pass through a hub (as a middle stop)? */
   viaHub: `MATCH p = allShortestPaths((a:Entity {id: $from})-[*..6]-(b:Entity {id: $to}))
 WITH p, any(n IN nodes(p) WHERE n.id IN $hubs AND n.id <> $from AND n.id <> $to) AS via
@@ -278,6 +283,54 @@ export class GameGraph {
     if (!this.hubs.length) return false;
     const r = this.conn.query(CYPHER.viaHub, { from, to, hubs: [...this.hubs] }).rows[0];
     return Number(r?.viaHub ?? 0) > 0;
+  }
+
+  /**
+   * Explore mode: how two entities connect. The shortest route first, then every other shortest route (at most
+   * `limit` in all; `more` says there were more), the relationships of every hop, and how long Relate took.
+   * null if either id is unknown.
+   */
+  explore(from: string, to: string, limit = 25): ExploreResult | null {
+    const a = this.byId.get(from);
+    const b = this.byId.get(to);
+    if (!a || !b) return null;
+    const t0 = performance.now();
+    const shortest = this.shortestPath(from, to);
+    const t1 = performance.now();
+    let paths: string[][] = [];
+    let more = false;
+    if (shortest && shortest.len > 0) {
+      const rows = this.conn.query(CYPHER.allShortestPaths, { from, to, limit: clampInt(limit, 1, 100) + 1 }).rows;
+      const t2 = performance.now();
+      more = rows.length > limit;
+      const key = (ids: string[]) => ids.join("|");
+      const first = key(shortest.ids);
+      paths = [shortest.ids, ...rows.map((r) => r.ids as string[]).filter((ids) => key(ids) !== first)].slice(0, limit);
+      return this.exploreResult(a, b, shortest.len, paths, more, Math.round((t1 - t0) * 10) / 10, Math.round((t2 - t1) * 10) / 10);
+    }
+    return this.exploreResult(a, b, shortest?.len ?? null, shortest ? [shortest.ids] : [], false, Math.round((t1 - t0) * 10) / 10, 0);
+  }
+
+  private exploreResult(a: Entity, b: Entity, len: number | null, paths: string[][], more: boolean, msShortest: number, msAll: number): ExploreResult {
+    const nodes: Record<string, Entity> = {};
+    const links: Record<string, NeighbourRel[]> = {};
+    for (const ids of paths) {
+      ids.forEach((id) => (nodes[id] = this.byId.get(id)!));
+      for (let i = 1; i < ids.length; i++) links[`${ids[i - 1]}|${ids[i]}`] ??= this.relsBetween(ids[i - 1]!, ids[i]!);
+    }
+    nodes[a.id] = a;
+    nodes[b.id] = b;
+    return {
+      from: a,
+      to: b,
+      len,
+      paths,
+      more,
+      nodes,
+      links,
+      cypher: { shortest: CYPHER.shortestPath, all: CYPHER.allShortestPaths },
+      ms: { shortest: msShortest, all: msAll },
+    };
   }
 
   /** The relationship(s) linking two nodes, seen from `from` (outgoing = from → to). [] if none. */

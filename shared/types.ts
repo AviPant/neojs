@@ -267,6 +267,24 @@ export interface GameEnd {
   rounds: RoundSummary[];
 }
 
+/** GET /api/path: how two entities connect (Explore mode). */
+export interface ExploreResult {
+  from: Entity;
+  to: Entity;
+  /** hops on a shortest route; 0 if from = to; null if no route within MAX_DISTANCE */
+  len: number | null;
+  /** the shortest route first (from shortestPath), then the other shortest routes (allShortestPaths) */
+  paths: string[][];
+  /** true if there were more shortest routes than `paths` holds */
+  more: boolean;
+  nodes: Record<string, Entity>;
+  /** how each hop connects, keyed "fromId|toId" in the direction of the route */
+  links: Record<string, NeighbourRel[]>;
+  cypher: { shortest: string; all: string };
+  /** time Relate took for each query, in ms */
+  ms: { shortest: number; all: number };
+}
+
 export interface ClientToServerEvents {
   "room:create": (p: { name: string }, ack: Ack<{ code: string; playerId: string; token: string }>) => void;
   /** With `token`, rejoins as the same player (after a refresh or dropped connection). */

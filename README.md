@@ -19,6 +19,17 @@ Six Degrees Race turns that into a party game for 1 to 6 players in a browser:
 - After every hop you hear "hotter", "same" or "colder": the graph measured your distance to the target again.
 - After 90 seconds, the results show everyone's route against the shortest one, and the Cypher query that found it.
 
+No second player? **Explore mode** (the "Explore the graph" link on the landing page, or `/explore`) answers the
+question directly: pick any two names, and it shows the shortest route, every other route just as short, and the
+Cypher that found them. Try:
+
+- [Lagaan to Zaheer Khan](http://localhost:3000/explore?from=Q843949&to=Q2508461): the cricket film's director was
+  born in Kolhapur, the birthplace of Sagarika Ghatge, who married Zaheer Khan (4 hops, the only route).
+- [Satyajit Ray to Mansoor Ali Khan Pataudi](http://localhost:3000/explore?from=Q8873&to=Q983454): Ray directed
+  *Devi*, starring Sharmila Tagore, who married the India captain (3 hops, and 5 routes that short).
+- [Aamir Khan to Virat Kohli](http://localhost:3000/explore?from=Q9557&to=Q213854): *PK*, co-starring Anushka Sharma,
+  married to Virat Kohli (3 hops).
+
 It is a fun way to explore how connected Indian cinema and cricket are, and it makes graph traversal something
 you can feel rather than read about.
 
@@ -73,10 +84,12 @@ What the game asks Relate (all plain Cypher, in [`server/src/graph.ts`](server/s
 | What can I hop to from here? | `MATCH (n:Entity {id: $id})-[r]-(m:Entity) RETURN m…, type(r), startNode(r) = n` |
 | Is this hop real? (every move) | `MATCH (a:Entity {id: $from})-[r]-(b:Entity {id: $to}) RETURN count(r) > 0` |
 | Par, and hotter/colder after every hop | `MATCH p = shortestPath((a:Entity {id: $from})-[*..6]-(b:Entity {id: $to})) RETURN …, length(p)` |
+| Explore mode: every route as short as the shortest | `MATCH p = allShortestPaths((a:Entity {id: $from})-[*..6]-(b:Entity {id: $to})) RETURN [n IN nodes(p) \| n.id] LIMIT $limit` |
 | Is this a fair pair? (no route through a giant hub) | `allShortestPaths(…)` with `any(n IN nodes(p) WHERE n.id IN $hubs)` |
 | Which entities can be picked? | `COUNT { (n)--() }` degree filters, per category |
 
-The results screen shows the `shortestPath` query with its real parameters, so you can see Relate doing the work.
+The results screen and Explore mode show the queries with their real parameters (Explore also shows how many
+milliseconds Relate took), so you can see Relate doing the work.
 
 ## Setup and run
 
@@ -130,7 +143,9 @@ irm https://relatedb.ai/install.ps1 | iex
 curl -sSfL https://relatedb.ai/install.sh | bash
 ```
 
-Open a new terminal, then run these from the repository folder. They work the same in PowerShell and bash, and they
+The installer adds `relate` to your PATH, but a terminal that was already open won't see it: open a new one (in
+VS Code, restart VS Code itself; a new terminal tab inside it still has the old PATH). Then run these from the
+repository folder. They work the same in PowerShell and bash, and they
 are safe to run while the game is running. Always pass `--read-only`: a `.rl` file can't be opened for writing
 while the game server has it open.
 
@@ -180,6 +195,10 @@ Tested with Relate CLI 1.5.0 (the same version as the `@relate/relate` package t
 4. Points per round: finishing 100, matching par +100, speed up to +100, −20 per hop over par, −20 per hint.
    Not finished: 1 hop away earns 40, 2 hops away 20.
 5. Between rounds you see everyone's route on one graph against the shortest one. Most points after 5 rounds wins.
+
+Explore mode needs no room: open "Explore the graph" on the landing page, type two names (suggestions appear after
+two letters; arrow keys and Enter work), or press "Surprise me" for a fair pair from the game's own picker. The
+address bar keeps the pair, so you can share a result.
 
 ## Third-party tools and data
 

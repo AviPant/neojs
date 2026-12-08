@@ -239,6 +239,25 @@
     text-underline-offset: 0.2em;
   }
 
+  /* a route you can pick out in the graph (Explore: the key and the route list). The picked one lights up,
+     the rest step back; the focus ring is base.css's. Colour and opacity only, so nothing moves. */
+  .route-pick {
+    color: var(--color-ink-2);
+    cursor: pointer;
+    transition: background-color 120ms ease-out, color 120ms ease-out, opacity 120ms ease-out;
+  }
+  .route-pick:hover,
+  .route-pick.is-on {
+    background-color: var(--color-paper-3);
+    color: var(--color-ink);
+  }
+  .route-pick[aria-pressed="true"] {
+    box-shadow: inset 3px 0 0 var(--color-accent-2);
+  }
+  .route-pick.is-off {
+    opacity: 0.55;
+  }
+
   .scroll-thin {
     scrollbar-width: thin;
     scrollbar-color: var(--color-rule) transparent;
@@ -404,6 +423,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .route-pick {
+    transition: none;
+  }
   .press,
   .tile {
     transition: background-color var(--dur-micro) linear;

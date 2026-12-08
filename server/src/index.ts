@@ -82,6 +82,36 @@ export function createServer(opts: ServerOptions = {}): AppServer {
     res.json({ results: graph.search(q, Number.isFinite(limit) ? limit : 20) });
   });
 
+  // Explore mode: how two entities connect (shortest route, every shortest route, the Cypher and its timing)
+  app.get("/api/path", (req, res) => {
+    const from = typeof req.query.from === "string" ? req.query.from : "";
+    const to = typeof req.query.to === "string" ? req.query.to : "";
+    if (!from || !to) {
+      res.status(400).json({ error: "from and to are required" });
+      return;
+    }
+    if (from === to) {
+      res.status(400).json({ error: "same_entity" });
+      return;
+    }
+    const result = graph.explore(from, to);
+    if (!result) {
+      res.status(404).json({ error: "not_found" });
+      return;
+    }
+    res.json(result);
+  });
+
+  // Explore mode's "Surprise me": a fair, well-known pair from the game's own pair picker
+  app.get("/api/random-pair", (_req, res) => {
+    try {
+      const pair = graph.pickPair();
+      res.json({ from: pair.start, to: pair.target, par: pair.par });
+    } catch {
+      res.status(503).json({ error: "no_pair" });
+    }
+  });
+
   app.use("/api", (_req, res) => {
     res.status(404).json({ error: "not_found" });
   });

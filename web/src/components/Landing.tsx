@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { NAME_MAX } from "@sdr/shared/types";
 import { useGame } from "../game";
+import { navigate } from "../nav";
 import { lastName } from "../session";
 import { Brand, Button } from "./ui";
 
@@ -52,8 +53,18 @@ export function Landing() {
 
   return (
     <div className="flex min-h-full flex-col">
-      <header className="flex items-center border-b-2 border-rule px-4 py-4 sm:px-8">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-rule px-4 py-4 sm:px-8">
         <Brand />
+        <a
+          href="/explore"
+          className="link text-sm font-bold"
+          onClick={(e) => {
+            e.preventDefault();
+            navigate("/explore");
+          }}
+        >
+          Explore the graph
+        </a>
       </header>
 
       <main className="mx-auto grid w-full max-w-6xl flex-1 content-center gap-10 px-4 py-10 sm:px-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-16">
@@ -82,7 +93,16 @@ export function Landing() {
             <figcaption className="flex items-end gap-3">
               <span className="figure text-figure text-accent-2">2</span>
               <span className="pb-1 text-sm font-bold">hops</span>
-              <span className="ml-auto pb-1 text-sm text-muted">A real route from the game’s graph</span>
+              <a
+                href="/explore"
+                className="link ml-auto pb-1 text-sm"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate("/explore");
+                }}
+              >
+                Find a route between any two names
+              </a>
             </figcaption>
           </figure>
         </div>

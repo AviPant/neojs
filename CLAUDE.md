@@ -224,7 +224,8 @@ Server → client:
 - `round:end {shortest, routes: {playerId: ids[]}, scores}`
 - `game:end {leaderboard}`
 
-REST (Express): `GET /api/health`, `GET /api/node/:id/neighbours?q=&limit=`, `GET /api/search?q=`.
+REST (Express): `GET /api/health`, `GET /api/node/:id/neighbours?q=&limit=`, `GET /api/search?q=`,
+`GET /api/path?from=&to=` (Explore mode), `GET /api/random-pair` (Explore's "Surprise me").
 
 ---
 
@@ -307,7 +308,8 @@ Functionality **25** · Usefulness **20** · Documentation **15** · Creativity 
 | **Dec 11** | README, screenshots, demo video, Devpost submission | Fresh clone + README steps works on another machine |
 
 Current status: **Day 3 done** (all four screens user-checked). Persistent store + README template done (8 Dec).
-93 tests pass. Next: Day 4 (5-round game end to end, polish, AI opponent only if on schedule).
+Explore mode done (user-checked, 8 Dec). 100 tests pass. Next: Day 4 (5-round game end to end, polish, AI opponent only
+if on schedule). Still open: GitHub topics `relate` + `relate-neo4j-hackathon` (`gh` is not installed on this PC).
 Workflow per screen: build → start `npm run dev` → give the user exact two-tab test steps → **wait for their OK** →
 commit → push → update this status.
 - [x] Landing + lobby (user-checked in two tabs). `web/`: Vite 8 + React 19 + Tailwind 4 (`@tailwindcss/vite`),
@@ -343,6 +345,16 @@ commit → push → update this status.
   10 s before `game:end`; `round:end` carries `serverNow` (added on every send, resync too), `nextAt` always set, and
   `links` ("from|to" → rels) for every hop on every route. Dev-only `ROUNDS` / `ROUND_SECONDS` env (in `.env.example`).
   Podium totals in Chivo 900. Race test: "play again" from a finished game.
+- [x] Explore mode (user-checked): `/explore?from=Q…&to=Q…`, no game needed, linked from the landing page. No router:
+  `web/src/nav.ts` (`navigate()`, `usePath()`); App.tsx renders the lazy `components/explore/Explore.tsx` on that path and
+  skips its address-bar sync. `EntityPicker.tsx` = ARIA combobox over `/api/search`. Server: `graph.explore()` =
+  shortestPath first, then `CYPHER.allShortestPaths` (`LIMIT $limit`, asks for 26, keeps 25, `more` flag), links per hop,
+  timings; type `ExploreResult`. Graph draws route 1 + up to 6 alternative lanes (colours p1…p6); the list has all.
+  RouteGraph: labels drawn in `onRenderFramePost` on solid paper boxes (no line runs through text; Results screen too),
+  `highlight` prop dims the other routes (key entries and list rows are `.route-pick` toggle buttons: hover/focus
+  previews, click pins, click again clears). Example pairs (README + Devpost): Lagaan→Zaheer Khan (Q843949→Q2508461),
+  Satyajit Ray→Pataudi (Q8873→Q983454), Aamir Khan→Virat Kohli (Q9557→Q213854). Tests: `test/explore.test.ts`.
+  Note: code piped through a bash heredoc into a JS template literal loses regex backslashes; check the result.
 
 Day 2 (server):
 - `shared/types.ts`: full Socket.IO contract (`ClientToServerEvents`, `ServerToClientEvents`, acks `{ok, error?}`,
