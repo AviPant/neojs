@@ -1,5 +1,5 @@
 {
-  "name": "neojs",
+  "name": "six-degrees-race",
   "version": "0.1.0",
   "description": "Six Degrees Race: a multiplayer graph race game built on Relate",
   "private": true,
@@ -7,7 +7,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/AviPant/neojs.git"
+    "url": "https://github.com/AviPant/six-degrees-race.git"
   },
   "engines": {
     "node": "^20.19.0 || >=22.12.0"

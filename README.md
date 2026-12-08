@@ -97,7 +97,7 @@ Needs [Node.js](https://nodejs.org/) 20.19 or newer (22 LTS recommended). Nothin
 graph is in the repository.
 
 ```
-git clone https://github.com/AviPant/neojs.git && cd neojs
+git clone https://github.com/AviPant/six-degrees-race.git && cd six-degrees-race
 npm install
 npm start
 ```

@@ -379,7 +379,7 @@ Host passes to the earliest-joined connected player on `room:leave` or after the
 Day 1 (done, 6 Dec): 35 tests pass (`npm test`).
 
 What exists, and decisions made on Day 1 that refine the brief above:
-- Repo: github.com/AviPant/neojs (MIT, AviPant). Workspaces `shared` (`@sdr/shared`), `server` (`@sdr/server`), `web` (placeholder).
+- Repo: github.com/AviPant/six-degrees-race (MIT, AviPant). Workspaces `shared` (`@sdr/shared`), `server` (`@sdr/server`), `web` (placeholder).
   The server runs through `tsx`; `tsc` only type-checks (`npm run typecheck`).
 - `data/graph.json`: 3,122 nodes, 8,072 edges. Cities have an optional `country` (ISO code, e.g. "IN").
   `data/overrides.json`: hand-checked IPL owner edges, each with a Wikipedia source. `npm run data:report` summarises the graph.

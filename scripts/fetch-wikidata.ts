@@ -17,7 +17,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = join(ROOT, "data", "graph.json");
 const CACHE = join(ROOT, "scripts", ".cache");
 const ENDPOINT = "https://query.wikidata.org/sparql";
-const USER_AGENT = "SixDegreesRace/0.1 (https://github.com/AviPant/neojs; Relate hackathon game)";
+const USER_AGENT = "SixDegreesRace/0.1 (https://github.com/AviPant/six-degrees-race; Relate hackathon game)";
 const FRESH = process.argv.includes("--fresh");
 
 /** Minimum Wikipedia sitelinks ("fame") per category. Tuned for ~3,000–6,000 nodes. */
