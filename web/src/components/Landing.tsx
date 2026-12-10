@@ -71,7 +71,7 @@ export function Landing() {
         <div className="flex min-w-0 flex-col gap-6">
           <h1 className="display split max-w-none text-4xl sm:text-5xl">Fewest hops wins</h1>
           <p className="max-w-[44ch] text-lg text-ink-2">
-            Race friends between two famous names through films, cricketers and cities. The graph knows the shortest route. Can you match it?
+            Race between two famous names through films, cricketers and cities, alone or with friends. The graph knows the shortest route. Can you match it?
           </p>
 
           {/* the signature: one real route, drawn the way the race draws yours */}
@@ -135,7 +135,7 @@ export function Landing() {
 
           <div className={`flex flex-col gap-3 border-t border-rule pt-6 ${invited ? "order-2" : ""}`}>
             <h2 className="text-xl">Start a new room</h2>
-            <p className="text-sm text-ink-2">You’ll host, and get a code to share.</p>
+            <p className="text-sm text-ink-2">Play solo right away, or share the code so friends can join.</p>
             <Button variant={invited ? "quiet" : "primary"} className="min-h-11 self-start" onClick={create} disabled={busy !== null}>
               {busy === "create" ? "Creating…" : "Create room"}
             </Button>

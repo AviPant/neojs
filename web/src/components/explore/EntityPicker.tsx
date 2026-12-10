@@ -20,10 +20,16 @@ export function EntityPicker({ label, value, onChange, placeholder, autoFocus }:
   const [active, setActive] = useState(0);
   const [loading, setLoading] = useState(false);
   const typed = useRef(false);
+  // set while typing clears the chosen value: that change came from here, so keep what was typed
+  const clearedByTyping = useRef(false);
   const q = useDebounced(text.trim(), 150);
 
   // the parent changed the value (swap, surprise me, a shared link): show its name
   useEffect(() => {
+    if (clearedByTyping.current) {
+      clearedByTyping.current = false;
+      return;
+    }
     typed.current = false;
     setText(value?.name ?? "");
   }, [value]);
@@ -75,7 +81,10 @@ export function EntityPicker({ label, value, onChange, placeholder, autoFocus }:
           typed.current = true;
           setText(e.target.value);
           setOpen(true);
-          if (value) onChange(null);
+          if (value) {
+            clearedByTyping.current = true;
+            onChange(null);
+          }
         }}
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 120)}

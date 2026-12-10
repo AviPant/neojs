@@ -28,6 +28,10 @@ export default function Final() {
   const height = ["sm:min-h-64", "sm:min-h-52", "sm:min-h-44"];
 
   const best = final.rounds.map((_, r) => Math.max(...board.map((e) => e.rounds[r] ?? -1)));
+  // alone: no podium, no "best this round" (it would just mark your own scores)
+  const solo = board.length === 1;
+  const me = board[0];
+  const bestRound = me ? Math.max(0, ...me.rounds.map((v) => v ?? 0)) : 0;
 
   const again = async () => {
     setStarting(true);
@@ -43,7 +47,22 @@ export default function Final() {
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-4 py-8 sm:px-8">
         <h1 className="display split text-display">{headline}</h1>
 
-        {podium.length > 0 && (
+        {solo && me && (
+          <section aria-label="Your game" className="well crt flex flex-wrap items-end gap-x-10 gap-y-4 border-t-8 border-t-accent-2 p-5">
+            <p className="flex items-end gap-2">
+              <span className="text-[3.5rem] leading-none font-black tabular-nums text-accent-2">{me.total}</span>
+              <span className="pb-1 text-sm font-bold text-ink-2">
+                points from {final.rounds.length} {final.rounds.length === 1 ? "round" : "rounds"}
+              </span>
+            </p>
+            <p className="flex items-end gap-2">
+              <span className="text-3xl leading-none font-black tabular-nums">{bestRound}</span>
+              <span className="pb-0.5 text-sm font-bold text-ink-2">best round, out of 300</span>
+            </p>
+          </section>
+        )}
+
+        {!solo && podium.length > 0 && (
           <ol aria-label="Podium" className={`grid items-end gap-4 ${["", "sm:grid-cols-1", "sm:grid-cols-2", "sm:grid-cols-3"][podium.length]}`}>
             {order.map((e) => (
               <li
@@ -105,7 +124,7 @@ export default function Final() {
                     <td className="px-4 py-2 text-right font-bold text-ink-2 tabular-nums">{r.par}</td>
                     {board.map((e) => {
                       const v = e.rounds[i];
-                      const top = v !== null && v !== undefined && v === best[i] && v > 0;
+                      const top = !solo && v !== null && v !== undefined && v === best[i] && v > 0;
                       return (
                         <td key={e.playerId} className={`px-4 py-2 text-right tabular-nums ${top ? "font-black text-accent" : "text-ink"}`}>
                           {v === null || v === undefined ? <span className="text-muted">didn’t play</span> : v}
@@ -130,7 +149,7 @@ export default function Final() {
               </tfoot>
             </table>
           </div>
-          <p className="border-t-2 border-rule px-4 py-3 text-xs text-muted">Each round’s best score is in orange.</p>
+          {!solo && <p className="border-t-2 border-rule px-4 py-3 text-xs text-muted">Each round’s best score is in orange.</p>}
         </section>
 
         <div className="flex flex-wrap items-center gap-4">

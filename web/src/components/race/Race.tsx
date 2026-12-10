@@ -124,7 +124,8 @@ export function Race() {
         </div>
 
         <aside className="scroll-thin flex w-full min-w-0 flex-col gap-4 border-rule p-4 lg:w-72 lg:shrink-0 lg:overflow-y-auto lg:border-l-2 xl:w-80">
-          <PlayersPanel players={room.players} meId={meId} />
+          {/* alone, the panel would repeat the route bar's hops: only the feed */}
+          {room.players.length > 1 && <PlayersPanel players={room.players} meId={meId} />}
           <Feed players={room.players} meId={meId} />
         </aside>
       </div>
@@ -441,7 +442,9 @@ function Feed({ players, meId }: { players: PlayerInfo[]; meId: string }) {
           })}
         </ul>
       )}
-      <p className="mt-3 border-t border-rule pt-2 text-xs text-muted">Everyone sees where the others are, never their route.</p>
+      {players.length > 1 && (
+        <p className="mt-3 border-t border-rule pt-2 text-xs text-muted">Everyone sees where the others are, never their route.</p>
+      )}
     </Well>
   );
 }

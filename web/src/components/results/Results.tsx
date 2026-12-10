@@ -44,9 +44,17 @@ export default function Results() {
   );
 
   const top = rows[0];
+  // alone: about your run, not about winning
+  const solo = room.players.length <= 1 && rows.length === 1;
   const headline = !top
     ? `Round ${end.round}`
-    : !rows.some((r) => r.s.finished)
+    : solo
+      ? top.s.finished
+        ? top.s.hops === top.s.par
+          ? "Matched par"
+          : `Made it in ${top.s.hops} hops`
+        : "Out of time"
+      : !rows.some((r) => r.s.finished)
       ? "Nobody made it"
       : top.who.me
         ? `You take round ${end.round}`
@@ -167,7 +175,7 @@ export default function Results() {
               {rows.map(({ who, s, route, game }, i) => (
                 <li key={who.id} className={`flex flex-col gap-2 border-b border-rule px-4 py-4 last:border-b-0 ${who.me ? "bg-paper-3" : ""}`}>
                   <div className="flex items-center gap-3">
-                    <span className="w-5 shrink-0 text-sm font-black text-muted tabular-nums">{i + 1}</span>
+                    {!solo && <span className="w-5 shrink-0 text-sm font-black text-muted tabular-nums">{i + 1}</span>}
                     <Swatch name={who.name} color={who.color} size={28} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-black">{who.name}</p>
