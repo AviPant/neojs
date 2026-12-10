@@ -34,12 +34,15 @@ export interface Who {
   name: string;
   color: string;
   me: boolean;
+  /** the real name, for the swatch letter (name is "You" for you) */
+  initial: string;
 }
 
 /** Name and colour for a player id; someone who left the room keeps a neutral colour. */
 export function whoIs(id: string, players: PlayerInfo[], meId: string, fallbackName?: string): Who {
   const p = players.find((x) => x.id === id);
-  return { id, name: id === meId ? "You" : (p?.name ?? fallbackName ?? "A player who left"), color: playerColor(p?.color ?? "", id === meId), me: id === meId };
+  const real = p?.name ?? fallbackName ?? "A player who left";
+  return { id, name: id === meId ? "You" : real, initial: real, color: playerColor(p?.color ?? "", id === meId), me: id === meId };
 }
 
 /** A route written out, the way the score line reads: name, how it connects, name… */
@@ -84,23 +87,24 @@ export function ScoreBar({ s }: { s: RoundScore }) {
 
 /** The same points as words: every part that counted, then the total. */
 export function ScoreWords({ s }: { s: RoundScore }) {
-  const items: { label: string; v: string; cut?: boolean }[] = [];
+  const items: { label: string; v?: string; cut?: boolean }[] = [];
   if (s.finished) {
     items.push({ label: "Finish", v: String(s.base) });
     if (s.parBonus) items.push({ label: "Par", v: signed(s.parBonus) });
     items.push({ label: "Speed", v: signed(s.speedBonus) });
     if (s.overPar) items.push({ label: s.hops - s.par === 1 ? "1 hop over par" : `${s.hops - s.par} hops over par`, v: signed(s.overPar), cut: true });
   } else {
-    const where =
-      s.away === null ? "More than 6 hops away when time ran out" : `${s.away} ${s.away === 1 ? "hop" : "hops"} away when time ran out`;
-    items.push({ label: where, v: signed(s.nearBonus) });
+    const where = s.away === null ? "more than 6 hops" : `${s.away} ${s.away === 1 ? "hop" : "hops"}`;
+    if (s.nearBonus) items.push({ label: `Out of time, ${where} away`, v: signed(s.nearBonus) });
+    else items.push({ label: `Out of time, ${where} away: too far for points (1 hop earns 40, 2 hops 20)` });
   }
   if (s.hints) items.push({ label: s.hints === -20 ? "Hint" : `${Math.abs(s.hints) / 20} hints`, v: signed(s.hints), cut: true });
   return (
     <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-sm text-ink-2">
       {items.map((it) => (
         <li key={it.label}>
-          {it.label} <span className={`font-black tabular-nums ${it.cut ? "text-accent" : "text-ink"}`}>{it.v}</span>
+          {it.label}
+          {it.v !== undefined && <> <span className={`font-black tabular-nums ${it.cut ? "text-accent" : "text-ink"}`}>{it.v}</span></>}
         </li>
       ))}
     </ul>

@@ -72,7 +72,7 @@ export default function Final() {
               >
                 <p className="text-lg font-black text-ink-2">{PLACE[e.place]}</p>
                 <div className="flex min-w-0 items-center gap-3">
-                  <Swatch name={e.who.name} color={e.who.color} size={36} />
+                  <Swatch name={e.who.initial} color={e.who.color} size={36} />
                   <p className="min-w-0 truncate text-xl font-black">{e.who.name}</p>
                 </div>
                 <p className="flex items-end gap-2">

@@ -147,6 +147,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
       async leave() {
         await call("room:leave");
         clearSession();
+        // before the landing page renders: it pre-fills the code from /room/CODE
+        window.history.replaceState(null, "", "/");
         dispatch({ type: "left" });
       },
       start: () => call("game:start"),

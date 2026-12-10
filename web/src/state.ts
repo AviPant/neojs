@@ -101,6 +101,8 @@ export function reducer(state: State, action: Action): State {
         you: sameRound ? state.you : null,
         positions: sameRound ? state.positions : {},
         lastEnd: null,
+        // a new round starts a fresh feed (its "Round N" line arrives right after this)
+        feed: sameRound ? state.feed : [],
         history: newGame ? [] : state.history,
         final: null,
         tip: newGame ? null : state.tip,

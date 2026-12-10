@@ -121,7 +121,7 @@ export function Landing() {
                 setName(e.target.value);
                 setNameError(false);
               }}
-              placeholder="Riya"
+              placeholder="What should others call you?"
               aria-invalid={nameError}
               aria-describedby={nameError ? "name-error" : undefined}
               className="field min-h-11 w-full text-lg"
@@ -151,10 +151,10 @@ export function Landing() {
                 id="code"
                 value={code}
                 onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4))}
-                placeholder="4F7K"
+                placeholder="Code"
                 autoComplete="off"
                 spellCheck={false}
-                className="field min-h-11 w-32 min-w-0 text-center text-xl font-black uppercase placeholder:font-normal"
+                className="field min-h-11 w-32 min-w-0 text-center text-xl font-black uppercase placeholder:font-normal placeholder:normal-case"
               />
               <Button type="submit" variant={invited ? "primary" : "quiet"} className="min-h-11" disabled={busy !== null || code.length !== 4}>
                 {busy === "join" ? "Joining…" : "Join room"}

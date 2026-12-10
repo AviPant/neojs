@@ -16,7 +16,7 @@ const room = (status: RoomState["status"], round = 0): RoomState => ({
 const start = (round = 1, endsAt = 100_000): RoundStart => ({
   round, totalRounds: 5, start: A, target: B, par: 3, endsAt, serverNow: endsAt - 90_000, playing: true,
 });
-const you: RoundYou = { at: A, hops: 0, heat: null, path: [A], links: [], neighbours: [], finished: false };
+const you: RoundYou = { at: A, hops: 0, heat: null, path: [A], links: [], neighbours: [], more: false, finished: false };
 const end = (round = 1): RoundEnd => ({
   round, totalRounds: 5, shortest: { ids: ["Q1", "Q2"], names: ["Start", "Target"], rels: ["ACTED_IN"], len: 1 },
   cypher: "MATCH …", routes: {}, walks: {}, scores: {}, nodes: {}, links: {}, nextAt: 60_000, serverNow: 50_000,
@@ -81,6 +81,15 @@ describe("web state", () => {
     for (let i = 0; i < 60; i++) s = reducer(s, { type: "round:feed", payload: { text: `m${i}`, kind: "move" } });
     expect(s.feed).toHaveLength(50);
     expect(s.feed.at(-1)!.text).toBe("m59");
+  });
+
+  it("a new round starts a fresh feed; a resync of the same round keeps it", () => {
+    let s = reducer(initialState, { type: "round:start", payload: start(1, 100_000), now: 0 });
+    s = reducer(s, { type: "round:feed", payload: { text: "Riya hopped to Eden Gardens", kind: "move" } });
+    s = reducer(s, { type: "round:start", payload: start(1, 100_000), now: 1_000 }); // resync
+    expect(s.feed.map((f) => f.text)).toEqual(["Riya hopped to Eden Gardens"]);
+    s = reducer(s, { type: "round:start", payload: start(2, 200_000), now: 110_000 });
+    expect(s.feed).toEqual([]);
   });
 
   it("leaving resets everything but the connection", () => {

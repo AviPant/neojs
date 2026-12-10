@@ -31,8 +31,10 @@ export function Race() {
 
   // After every step the board locks for the cooldown while the feedback plays (the server enforces it too).
   const [cooling, setCooling] = useState(false);
+  // the step count runs across the game and this screen remounts every round: only a step taken here locks
+  const stepAtMount = useRef(state.step);
   useEffect(() => {
-    if (state.step === 0) return;
+    if (state.step === stepAtMount.current) return;
     setCooling(true);
     const t = setTimeout(() => setCooling(false), MOVE_COOLDOWN_MS);
     return () => clearTimeout(t);
@@ -115,6 +117,7 @@ export function Race() {
               at={you.at}
               target={round.target}
               top={you.neighbours}
+              more={you.more}
               visited={visited}
               disabled={!canStep}
               onMove={(id) => void act(() => actions.move(id))}
@@ -323,12 +326,18 @@ function CurrentCard({ you, par, target, timeUp, canUndo, canHint, onUndo, onHin
             <strong className="text-lg text-accent">Time’s up.</strong>
           ) : (
             <>
-              <Button size="sm" onClick={onHint} disabled={!canHint} title={you.hops > 0 ? "Shows how many hops you are from the target. Costs 20 points." : "Available after your first hop."}>
-                {you.hint ? "Hint used" : "Hint (−20)"}
-              </Button>
-              <Button size="sm" onClick={onUndo} disabled={!canUndo} title="Goes back one hop. It counts as a hop.">
-                Undo last hop
-              </Button>
+              {/* not offered before your first hop (you're exactly par away) or with nothing to undo: say so instead */}
+              {you.hops === 0 && <span className="text-sm text-muted">Hint and undo open after your first hop.</span>}
+              {you.hops > 0 && (
+                <Button size="sm" onClick={onHint} disabled={!canHint} title="Shows how many hops you are from the target. Costs 20 points.">
+                  {you.hint ? "Hint used" : "Hint (−20)"}
+                </Button>
+              )}
+              {you.path.length > 1 && (
+                <Button size="sm" onClick={onUndo} disabled={!canUndo} title="Goes back one hop. It counts as a hop.">
+                  Undo last hop
+                </Button>
+              )}
             </>
           )}
         </span>

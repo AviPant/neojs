@@ -137,6 +137,7 @@ export interface YouView {
   path: Entity[];
   links: NeighbourRel[][];
   neighbours: Neighbour[];
+  more: boolean;
   finished: boolean;
 }
 
@@ -367,6 +368,8 @@ export class Game {
     const run = this.runs.get(id);
     if (!run || !this.info) return null;
     const atId = run.path[run.path.length - 1]!;
+    // one extra, to know whether the list is all of them
+    const ns = run.finishedAt === null ? this.graph.neighbours(atId, { limit: neighbourLimit + 1 }) : [];
     return {
       at: this.graph.getNode(atId)!,
       hops: run.hops,
@@ -374,7 +377,8 @@ export class Game {
       ...(run.hinted ? { hint: { away: run.away } } : {}),
       path: run.path.map((p) => this.graph.getNode(p)!),
       links: run.path.slice(1).map((to, i) => this.graph.relsBetween(run.path[i]!, to)),
-      neighbours: run.finishedAt === null ? this.graph.neighbours(atId, { limit: neighbourLimit }) : [],
+      neighbours: ns.slice(0, neighbourLimit),
+      more: ns.length > neighbourLimit,
       finished: run.finishedAt !== null,
     };
   }

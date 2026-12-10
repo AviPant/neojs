@@ -228,6 +228,8 @@ export interface RoundYou {
   links: NeighbourRel[][];
   /** top neighbours of `at` (search the rest via REST ?q=) */
   neighbours: Neighbour[];
+  /** true if `at` has more neighbours than `neighbours` holds */
+  more: boolean;
   finished: boolean;
 }
 

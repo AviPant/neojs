@@ -68,13 +68,11 @@ export default function Results() {
     <div className="flex min-h-full flex-col">
       <ScreenBar
         code={room.code}
-        figure={left}
-        figureLabel={`${last ? "Final standings" : "Next round"} in ${left} seconds`}
         right={
           <>
             Round {end.round} of {end.totalRounds}
-            <span className="hidden font-normal text-muted sm:block">
-              {last ? "Final standings in" : "Next round in"} {left} s
+            <span role="timer" className="block font-normal text-muted">
+              {last ? "Final standings in" : "Next round in"} <strong className="text-accent-2 tabular-nums">{left}</strong> s
             </span>
           </>
         }
@@ -185,7 +183,7 @@ export default function Results() {
                 <li key={who.id} className={`flex flex-col gap-2 border-b border-rule px-4 py-4 last:border-b-0 ${who.me ? "bg-paper-3" : ""}`}>
                   <div className="flex items-center gap-3">
                     {!solo && <span className="w-5 shrink-0 text-sm font-black text-muted tabular-nums">{i + 1}</span>}
-                    <Swatch name={who.name} color={who.color} size={28} />
+                    <Swatch name={who.initial} color={who.color} size={28} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-black">{who.name}</p>
                       <p className="text-sm text-ink-2">

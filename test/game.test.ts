@@ -51,6 +51,12 @@ describe("Game: a round", () => {
       expect(g.view(p)!.at.id).toBe(info.pair.start.id);
       expect(g.view(p)!.hops).toBe(0);
       expect(g.view(p)!.heat).toBeNull();
+      // the list is the top 40 when there are more, all of them otherwise
+      const all = graph.neighbours(info.pair.start.id, { limit: 1000 }).length;
+      expect(g.view(p)!.neighbours).toHaveLength(Math.min(all, 40));
+      expect(g.view(p)!.more).toBe(all > 40);
+      expect(g.view(p, 1)!.more).toBe(all > 1);
+      expect(g.view(p, 1)!.neighbours).toHaveLength(1);
     }
     expect(g.startRound(T0)).toEqual({ ok: false, error: "already_playing" });
   });

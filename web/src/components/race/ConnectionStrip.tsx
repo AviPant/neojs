@@ -9,6 +9,8 @@ interface Props {
   target: Entity;
   /** top neighbours from round:you */
   top: Neighbour[];
+  /** true if there are more connections than `top` holds */
+  more: boolean;
   /** ids already on your route */
   visited: Set<string>;
   disabled: boolean;
@@ -17,7 +19,7 @@ interface Props {
 }
 
 /** Bottom strip: search + horizontally scrolling neighbour cards. Search covers ALL neighbours (REST). */
-export function ConnectionStrip({ at, target, top, visited, disabled, onMove, onError }: Props) {
+export function ConnectionStrip({ at, target, top, more, visited, disabled, onMove, onError }: Props) {
   const [q, setQ] = useState("");
   const dq = useDebounced(q.trim(), 200);
   const [found, setFound] = useState<Neighbour[] | null>(null);
@@ -77,7 +79,11 @@ export function ConnectionStrip({ at, target, top, visited, disabled, onMove, on
             ? loading && !found
               ? "Searching…"
               : `${list.length} match${list.length === 1 ? "" : "es"} for “${dq}”`
-            : <>{top.length} best-known connections.<span className="hidden sm:inline"> Search to see all.</span></>}
+            : more
+              ? <>The {top.length} best-known connections.<span className="hidden sm:inline"> Search to see all.</span></>
+              : top.length === 1
+                ? "Its only connection."
+                : `All ${top.length} connections.`}
         </span>
         <label htmlFor="conn-search" className="sr-only">
           Search all connections of {at.name}
