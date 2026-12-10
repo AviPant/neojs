@@ -308,7 +308,8 @@ Functionality **25** · Usefulness **20** · Documentation **15** · Creativity 
 | **Dec 11** | README, screenshots, demo video, Devpost submission | Fresh clone + README steps works on another machine |
 
 Current status: **Day 3 done** (all four screens user-checked). Persistent store + README template done (8 Dec).
-Explore mode done (user-checked, 8 Dec). 100 tests pass. Next: Day 4 (5-round game end to end, polish, AI opponent only
+Explore mode done (user-checked, 8 Dec). First-time-judge audit fixes done (10 Dec, 5 commits: data, solo wording,
+full walk in the results graph, copy, phone); fresh clone checked. 109 tests pass. Next: Day 4 (5-round game end to end, polish, AI opponent only
 if on schedule). GitHub topics `relate` + `relate-neo4j-hackathon` set (gh CLI installed via winget, logged in as AviPant).
 Workflow per screen: build → start `npm run dev` → give the user exact two-tab test steps → **wait for their OK** →
 commit → push → update this status.
@@ -345,6 +346,10 @@ commit → push → update this status.
   10 s before `game:end`; `round:end` carries `serverNow` (added on every send, resync too), `nextAt` always set, and
   `links` ("from|to" → rels) for every hop on every route. Dev-only `ROUNDS` / `ROUND_SECONDS` env (in `.env.example`).
   Podium totals in Chivo 900. Race test: "play again" from a finished game.
+- [x] Audit fixes (10 Dec): solo games read as solo (no podium or ranking, players panel hidden when alone); `round:end`
+  carries `walks` (every place stood on), drawn dashed beyond the kept route; `round:you.more` ("All N connections");
+  feed cleared per round; on phones the landing form, "This round" and a compact route bar come first. Repo name: six-degrees-race.
+  Audit script lives in the scratchpad (headless Edge over CDP); it must kill its server and Edge synchronously.
 - [x] Explore mode (user-checked): `/explore?from=Q…&to=Q…`, no game needed, linked from the landing page. No router:
   `web/src/nav.ts` (`navigate()`, `usePath()`); App.tsx renders the lazy `components/explore/Explore.tsx` on that path and
   skips its address-bar sync. `EntityPicker.tsx` = ARIA combobox over `/api/search`. Server: `graph.explore()` =
