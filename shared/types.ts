@@ -46,8 +46,19 @@ export interface Entity {
   kind: Kind;
   /** Number of Wikipedia sitelinks (popularity). */
   fame: number;
-  /** ISO 3166-1 alpha-2 country code. Set for cities only, e.g. "IN". */
+  /**
+   * ISO 3166-1 alpha-2 country code. Cities: their country, e.g. "IN". People: "IN" for Indian citizens. Films: "IN"
+   * for Indian films in an Indian language. Unset otherwise. The pair picker draws only from "IN" people, films, cities.
+   */
   country?: string;
+  /** Films only: release year, to tell apart films with the same title ("Don" 1978 and 2006). */
+  year?: number;
+}
+
+/** A node in data/graph.json: an Entity plus the other names people know it by (search only, not sent to clients). */
+export interface GraphNode extends Entity {
+  /** e.g. Shah Rukh Khan: ["SRK", "Shahrukh Khan", "King Khan"]; Mumbai: ["Bombay"] */
+  aliases?: string[];
 }
 
 /** Category used to mix up rounds (e.g. a cricketer → a film). */
@@ -62,7 +73,7 @@ export interface GraphEdge {
 
 /** Format of data/graph.json */
 export interface GraphJson {
-  nodes: Entity[];
+  nodes: GraphNode[];
   edges: GraphEdge[];
 }
 

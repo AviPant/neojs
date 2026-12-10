@@ -26,12 +26,24 @@ RETURN [n IN nodes(p) | n.id] AS ids, [n IN nodes(p) | n.name] AS names,
 RETURN count(r) > 0 AS ok`,
   relsBetween: `MATCH (a:Entity {id: $from})-[r]-(b:Entity {id: $to})
 RETURN type(r) AS rel, startNode(r) = a AS outgoing`,
+  /**
+   * Names and aliases, any part: n.search is "|shah rukh khan|srk|shahrukh khan|…|shahrukhkhan|srk|…|" (lower case, then
+   * again with spaces and punctuation squeezed out), so "SRK", "shahrukh" and "Bombay" all find what people mean.
+   * Ranks: an exact name or alias; then the text as a whole word ("khan" → Shah Rukh Khan); then a word that starts
+   * with it ("khan" → Khanbaliq, an old name of Beijing); then anything containing it. Fame breaks ties.
+   */
   search: `MATCH (n:Entity)
-WHERE toLower(n.name) CONTAINS $q
-RETURN n.id AS id, n.name AS name, n.kind AS kind, n.fame AS fame
-ORDER BY fame DESC, name ASC
+WHERE n.search CONTAINS $q OR ($squashed <> '' AND n.search CONTAINS $squashed)
+WITH n, CASE
+  WHEN n.search CONTAINS $exact OR n.search CONTAINS $exactSquashed THEN 0
+  WHEN n.search CONTAINS $wordFirst OR n.search CONTAINS $wordMiddle OR n.search CONTAINS $wordLast THEN 1
+  WHEN n.search CONTAINS $formStart OR n.search CONTAINS $wordStart THEN 2
+  ELSE 3 END AS rank
+RETURN n.id AS id, n.name AS name, n.kind AS kind, n.fame AS fame, rank
+ORDER BY rank ASC, fame DESC, name ASC
 LIMIT $limit`,
-  allEntities: `MATCH (n:Entity) RETURN n.id AS id, n.name AS name, n.kind AS kind, n.fame AS fame, n.country AS country`,
+  allEntities: `MATCH (n:Entity)
+RETURN n.id AS id, n.name AS name, n.kind AS kind, n.fame AS fame, n.country AS country, n.year AS year, n.search AS search`,
   edgeCount: `MATCH (:Entity)-[r]->(:Entity) RETURN count(r) AS n`,
   hubs: `MATCH (n:Entity)
 WITH n, COUNT { (n)--() } AS degree
@@ -75,9 +87,11 @@ const INDIA_NATIONAL_CRICKET_TEAM = "Q1143793";
 /** Fame isn't comparable across kinds (London has 300+ sitelinks, an IPL team ~25), so use quotas. */
 export const DEFAULT_POOL: readonly PoolRule[] = [
   // People are split, or actors (more sitelinks) would crowd out cricketers. Matches categoryOf().
-  { label: "film people", where: `n.kind = 'Person' AND ${CINEMA} > ${CRICKET}`, limit: 180 },
-  { label: "cricketers", where: `n.kind = 'Person' AND ${CRICKET} > 0 AND ${CRICKET} >= ${CINEMA}`, limit: 120 },
-  { label: "films", where: "n.kind = 'Film'", limit: 120 },
+  // Starts and targets are Indian (people with Indian citizenship, Indian-language films, Indian cities, IPL and India
+  // teams); anyone may appear along a route.
+  { label: "film people", where: `n.kind = 'Person' AND n.country = 'IN' AND ${CINEMA} > ${CRICKET}`, limit: 180 },
+  { label: "cricketers", where: `n.kind = 'Person' AND n.country = 'IN' AND ${CRICKET} > 0 AND ${CRICKET} >= ${CINEMA}`, limit: 120 },
+  { label: "films", where: "n.kind = 'Film' AND n.country = 'IN'", limit: 120 },
   {
     label: "teams", // IPL teams (linked to the league) + the India national team
     where: `n.kind = 'Team' AND (n.id = '${INDIA_NATIONAL_CRICKET_TEAM}' OR COUNT { (n)-[:PLAYS_IN]->() } > 0)`,
@@ -142,6 +156,8 @@ export class GameGraph {
   private constructor(
     private readonly conn: Conn,
     private readonly byId: Map<string, Entity>,
+    /** id → search key (names and aliases, see CYPHER.search) */
+    private readonly searchKeys: ReadonlyMap<string, string>,
     /** pickPair candidates (ids) with their category */
     private readonly poolCategory: ReadonlyMap<string, Category>,
     /** ids of hub nodes that no picked pair's shortest routes may pass through */
@@ -184,10 +200,13 @@ export class GameGraph {
   private static fromConn(conn: Conn, opts: LoadOptions, t0: number, store: "file" | "memory"): GameGraph {
     // Relate is the source of truth: every entity is read back from the database
     const byId = new Map<string, Entity>();
+    const searchKeys = new Map<string, string>();
     for (const r of conn.query(CYPHER.allEntities).rows) {
       const e: Entity = { id: r.id as string, name: r.name as string, kind: r.kind as Entity["kind"], fame: Number(r.fame) };
       if (typeof r.country === "string" && r.country) e.country = r.country; // stored as "" when absent
+      if (Number(r.year) > 0) e.year = Number(r.year); // stored as 0 when absent
       byId.set(e.id, e);
+      searchKeys.set(e.id, typeof r.search === "string" && r.search ? r.search : searchKey(e.name, []));
     }
     const edges = Number(conn.query(CYPHER.edgeCount).single().n);
 
@@ -206,7 +225,7 @@ export class GameGraph {
       : [];
 
     const ms = Math.round(performance.now() - t0);
-    return new GameGraph(conn, byId, pool, hubs, { nodes: byId.size, edges, ms, store });
+    return new GameGraph(conn, byId, searchKeys, pool, hubs, { nodes: byId.size, edges, ms, store });
   }
 
   getNode(id: string): Entity | undefined {
@@ -214,12 +233,13 @@ export class GameGraph {
   }
 
   /**
-   * Neighbours of a node, most famous first. With `q`, filters by name over ALL neighbours
+   * Neighbours of a node, most famous first. With `q`, filters by name or alias over ALL neighbours
    * before the limit is applied. Unknown id → [].
    */
   neighbours(id: string, opts: { q?: string; limit?: number } = {}): Neighbour[] {
     const limit = clampInt(opts.limit ?? 40, 1, 500);
-    const q = opts.q?.trim().toLowerCase() ?? "";
+    const q = normalize(opts.q ?? "");
+    const squashed = squash(q);
     const rows = this.conn.query(CYPHER.neighbours, { id }).rows;
 
     // Group by neighbour: one entry per entity, with every relationship that links them.
@@ -231,28 +251,46 @@ export class GameGraph {
       if (existing) {
         if (!existing.rels.some((x) => x.type === rel.type && x.outgoing === rel.outgoing)) existing.rels.push(rel);
       } else {
+        const e = this.byId.get(nid);
         grouped.set(nid, {
           id: nid,
           name: r.name as string,
           kind: r.kind as Entity["kind"],
           fame: Number(r.fame),
+          ...(e?.year ? { year: e.year } : {}),
           rels: [rel],
         });
       }
     }
 
     let list = [...grouped.values()];
-    if (q) list = list.filter((n) => n.name.toLowerCase().includes(q));
+    if (q)
+      list = list.filter((n) => {
+        const key = this.searchKeys.get(n.id) ?? "";
+        return key.includes(q) || (squashed !== "" && key.includes(squashed));
+      });
     list.sort((a, b) => b.fame - a.fame || a.name.localeCompare(b.name));
     return list.slice(0, limit);
   }
 
   /** Entities whose name contains `q` (case-insensitive), most famous first. */
   search(q: string, limit = 20): Entity[] {
-    const needle = q.trim().toLowerCase();
+    const needle = normalize(q).replace(/\|/g, "");
     if (!needle) return [];
+    const squashed = squash(needle);
     return this.conn
-      .query(CYPHER.search, { q: needle, limit: clampInt(limit, 1, 100) })
+      .query(CYPHER.search, {
+        q: needle,
+        squashed,
+        exact: `|${needle}|`,
+        exactSquashed: squashed ? `|${squashed}|` : `|${needle}|`,
+        wordFirst: `|${needle} `,
+        wordMiddle: ` ${needle} `,
+        wordLast: ` ${needle}|`,
+        formStart: `|${needle}`,
+        wordStart: ` ${needle}`,
+        limit: clampInt(limit, 1, 100),
+      })
       .rows.map((r) => this.byId.get(r.id as string)!)
       .filter(Boolean);
   }
@@ -399,8 +437,13 @@ export function writeGraph(conn: Conn, data: GraphJson): void {
       kind: n.kind,
       fame: Math.trunc(n.fame),
       country: n.country ?? "", // never pass undefined to Relate
+      year: Math.trunc(n.year ?? 0),
+      search: searchKey(n.name, n.aliases ?? []),
     }));
-    conn.query("UNWIND $rows AS r CREATE (:Entity {id: r.id, name: r.name, kind: r.kind, fame: r.fame, country: r.country})", { rows });
+    conn.query(
+      "UNWIND $rows AS r CREATE (:Entity {id: r.id, name: r.name, kind: r.kind, fame: r.fame, country: r.country, year: r.year, search: r.search})",
+      { rows },
+    );
   }
 
   // Relationship types can't be parameters: one statement per type, type from the allow-list only.
@@ -432,6 +475,9 @@ function validate(data: GraphJson): void {
     if (!isKind(n.kind)) throw new Error(`graph: unknown kind "${n.kind}" on ${n.id}`);
     if (typeof n.fame !== "number" || !Number.isFinite(n.fame)) throw new Error(`graph: bad fame on ${n.id}`);
     if (n.country !== undefined && typeof n.country !== "string") throw new Error(`graph: bad country on ${n.id}`);
+    if (n.year !== undefined && !Number.isInteger(n.year)) throw new Error(`graph: bad year on ${n.id}`);
+    if (n.aliases !== undefined && (!Array.isArray(n.aliases) || n.aliases.some((a) => typeof a !== "string")))
+      throw new Error(`graph: bad aliases on ${n.id}`);
     ids.add(n.id);
   }
   for (const e of data.edges) {
@@ -442,4 +488,26 @@ function validate(data: GraphJson): void {
 
 function clampInt(x: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, Math.trunc(Number.isFinite(x) ? x : lo)));
+}
+
+/** Lower case, accents removed, spaces collapsed: how names and search text are compared. */
+export function normalize(text: string): string {
+  return text
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "") // the accents NFKD split off
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Letters and digits only: "M.S. Dhoni" and "ms dhoni" both become "msdhoni". */
+export function squash(text: string): string {
+  return text.replace(/[^\p{L}\p{N}]/gu, "");
+}
+
+/** "|name|alias|…|squashed name|squashed alias|…|", the text CYPHER.search and neighbour search look in. */
+export function searchKey(name: string, aliases: readonly string[]): string {
+  const forms = [...new Set([name, ...aliases].map(normalize).filter(Boolean))];
+  const squashed = [...new Set(forms.map(squash).filter(Boolean))];
+  return `|${[...forms, ...squashed].join("|")}|`;
 }

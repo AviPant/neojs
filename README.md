@@ -70,11 +70,15 @@ store being rebuilt.
 - `id`: the Wikidata ID (for example `Q9535`), indexed (`CREATE INDEX entity_id FOR (n:Entity) ON (n.id)`).
 - `kind`: Person, Film, Team, City, Stadium, League, College or Organisation.
 - `fame`: its number of Wikimedia sitelinks (roughly, how many Wikipedias have a page on it), used to pick well-known pairs.
-- `country`: set for cities (an ISO code such as `IN`).
+- `country`: `IN` for Indian cities, Indian citizens and Indian-language films (other cities get their own ISO code).
+  Only `IN` people, films and cities are picked as a start or target; anyone can appear along a route.
+- `year`: a film's release year, to tell apart films with the same title (*Don*, 1978 and 2006).
+- `search`: the name and its aliases from Wikidata in lower case (`|shah rukh khan|srk|shahrukh khan|…|`), so
+  searching "SRK", "Bombay" or "MS Dhoni" finds what people mean.
 
 Relationship types: `ACTED_IN`, `DIRECTED`, `BORN_IN`, `STUDIED_AT`, `SPOUSE_OF`, `PLAYS_FOR`, `CAPTAIN_OF`, `OWNS`,
 `HOME_GROUND`, `LOCATED_IN`, `BASED_IN`, `PLAYS_IN`, `FOUNDED`, `WORKED_AT`. Each is stored once and traversed in
-either direction. 3,122 entities and 8,072 relationships, Indian films, actors, directors, cricketers, IPL teams,
+either direction. 3,282 entities and 8,505 relationships, Indian films, actors, directors, cricketers, IPL teams,
 their owners and home grounds, cities and colleges.
 
 What the game asks Relate (all plain Cypher, in [`server/src/graph.ts`](server/src/graph.ts)):
@@ -120,7 +124,7 @@ Other commands:
 
 ## Where the data lives
 
-- **`data/six-degrees.rl`**: the Relate store the game runs on (single file, about 1.7 MB, committed).
+- **`data/six-degrees.rl`**: the Relate store the game runs on (single file, about 2.2 MB, committed).
   The server opens it read-only at startup.
 - **`data/graph.json`**: the same graph as plain JSON, the source the store is built from.
 - **`data/overrides.json`**: a few hand-checked relationships missing from Wikidata (IPL team owners and one
@@ -149,7 +153,7 @@ repository folder. They work the same in PowerShell and bash, and they
 are safe to run while the game is running. Always pass `--read-only`: a `.rl` file can't be opened for writing
 while the game server has it open.
 
-**What's in the store** (no open needed: 3,123 nodes are the 3,122 entities plus the one `:Meta` node):
+**What's in the store** (no open needed: 3,283 nodes are the 3,282 entities plus the one `:Meta` node):
 
 ```
 relate info --database data/six-degrees.rl

@@ -51,8 +51,8 @@ describe("REST API", () => {
     const { status, body } = await get("/api/search?q=khan");
     expect(status).toBe(200);
     const results = body.results as { name: string; fame: number }[];
-    expect(results[0]!.name).toBe("Shah Rukh Khan");
-    expect(results.every((r) => r.name.toLowerCase().includes("khan"))).toBe(true);
+    expect(results[0]!.name).toBe("Shah Rukh Khan"); // a word that starts with "khan", and the most famous
+    expect(results.some((r) => r.name === "Aamir Khan")).toBe(true);
     expect((await get("/api/search?q=k")).status).toBe(400);
     expect((await get("/api/nope")).status).toBe(404);
   });

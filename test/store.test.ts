@@ -27,7 +27,8 @@ describe("data/six-degrees.rl (committed)", () => {
 
   it("gives back every entity exactly as graph.json has it", () => {
     const g = GameGraph.open(STORE_FILE);
-    for (const n of data.nodes) expect(g.getNode(n.id)).toEqual({ ...n, fame: Math.trunc(n.fame) });
+    // aliases live only in the search key (see search tests), never on the entity sent to clients
+    for (const { aliases: _aliases, ...n } of data.nodes) expect(g.getNode(n.id)).toEqual({ ...n, fame: Math.trunc(n.fame) });
   });
 
   it("is opened read-only: writes are refused", () => {

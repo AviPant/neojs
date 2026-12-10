@@ -381,7 +381,11 @@ Day 1 (done, 6 Dec): 35 tests pass (`npm test`).
 What exists, and decisions made on Day 1 that refine the brief above:
 - Repo: github.com/AviPant/six-degrees-race (MIT, AviPant). Workspaces `shared` (`@sdr/shared`), `server` (`@sdr/server`), `web` (placeholder).
   The server runs through `tsx`; `tsc` only type-checks (`npm run typecheck`).
-- `data/graph.json`: 3,122 nodes, 8,072 edges. Cities have an optional `country` (ISO code, e.g. "IN").
+- `data/graph.json`: 3,282 nodes, 8,505 edges (re-fetched 10 Dec). `country` = "IN" for Indian cities, citizens (P27 India,
+  British Raj, Dominion of India) and Indian-language films; the pickPair pool takes only those (+ IPL/India teams).
+  Films carry `year`; names come from the English label, else the `mul` label (Wikidata keeps Sachin, Dhoni… only
+  there), films from their English Wikipedia title, "(2008)"/"(film)" stripped. Nodes carry Wikidata `aliases`, stored
+  in Relate as one `search` key (`searchKey()`), used by `/api/search` and neighbour search (SRK, Bombay, MSD).
   `data/overrides.json`: hand-checked IPL owner edges, each with a Wikipedia source. `npm run data:report` summarises the graph.
 - `server/src/graph.ts`: `GameGraph.load()`, `neighbours()`, `shortestPath()`, `isValidMove()`, `viaHub()`, `pickPair()`,
   plus `CYPHER` (query text for the results screen).

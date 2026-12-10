@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isRelType, type Entity, type GraphEdge, type GraphJson, type Kind, type RelType } from "../shared/types";
+import { isRelType, type GraphEdge, type GraphJson, type GraphNode, type Kind, type RelType } from "../shared/types";
 
 // ---------- settings ----------
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -40,6 +40,8 @@ const WD = {
   human: "Q5",
   film: "Q11424",
   india: "Q668",
+  /** Citizenship (P27) values that make someone Indian for the pair pool: India, British Raj, Dominion of India. */
+  indianStates: ["Q668", "Q129286", "Q1775277"],
   cricketer: "Q12299841",
   ipl: "Q396412", // Indian Premier League
   humanSettlement: "Q486972",
@@ -95,10 +97,20 @@ async function sparql(name: string, query: string): Promise<Row[]> {
   }
 }
 
-/** English label (or nothing) for ?x as ?xLabel, sitelinks as ?xLinks. */
+/**
+ * Label for ?x as ?xLabel, sitelinks as ?xLinks. English first, else the "mul" label: since 2025 Wikidata keeps many
+ * famous names (Sachin Tendulkar, MS Dhoni…) only as "mul" (the same in every language), with no "en" copy.
+ */
 const meta = (x: string) => `
   ?${x} wikibase:sitelinks ?${x}Links.
-  OPTIONAL { ?${x} rdfs:label ?${x}Label. FILTER(LANG(?${x}Label) = "en") }`;
+  OPTIONAL { ?${x} rdfs:label ?${x}En. FILTER(LANG(?${x}En) = "en") }
+  OPTIONAL { ?${x} rdfs:label ?${x}Mul. FILTER(LANG(?${x}Mul) = "mul") }
+  BIND(COALESCE(?${x}En, ?${x}Mul) AS ?${x}Label)`;
+
+/** "Ghajini (2008)", "Devi (1960 film)", "Don (film)" → the title alone; other brackets stay. */
+function cleanName(name: string): string {
+  return name.replace(/\s*\((?:\d{4}(?:\s+[A-Za-z-]+)*\s+)?film\)$|\s*\(\d{4}\)$/i, "").trim() || name;
+}
 const values = (ids: Iterable<string>) => [...ids].map((id) => `wd:${id}`).join(" ");
 function chunks<T>(xs: T[], n: number): T[][] {
   const out: T[][] = [];
@@ -107,7 +119,7 @@ function chunks<T>(xs: T[], n: number): T[][] {
 }
 
 // ---------- graph builder ----------
-const nodes = new Map<string, Entity>();
+const nodes = new Map<string, GraphNode>();
 const edges = new Map<string, GraphEdge>();
 let droppedNoLabel = 0;
 
@@ -119,12 +131,12 @@ function addNode(r: Row, x: string, kind: Kind): boolean {
     if (kind === "Person") nodes.get(id)!.kind = "Person"; // a person always wins
     return true;
   }
-  const name = r[`${x}Label`]?.trim();
-  if (!name || name === id || /^Q\d+$/.test(name)) {
+  const label = r[`${x}Label`]?.trim();
+  if (!label || label === id || /^Q\d+$/.test(label)) {
     droppedNoLabel++;
     return false;
   }
-  nodes.set(id, { id, name, kind, fame: Number(r[`${x}Links`] ?? 0) });
+  nodes.set(id, { id, name: cleanName(label), kind, fame: Number(r[`${x}Links`] ?? 0) });
   return true;
 }
 
@@ -244,7 +256,7 @@ async function people(): Promise<void> {
       `people ${i + 1}/${batches.length}`,
       `SELECT ?p ?prop ?v ?vLabel ?vLinks WHERE {
          VALUES ?p { ${values(batch)} }
-         VALUES ?prop { wdt:P19 wdt:P69 wdt:P26 }
+         VALUES ?prop { wdt:P19 wdt:P69 wdt:P26 wdt:P27 }
          ?p ?prop ?v. ${meta("v")}
        } LIMIT 5000`,
     );
@@ -257,6 +269,8 @@ async function people(): Promise<void> {
         if (addNode(r, "v", "College")) addEdge(r.p, r.v, "STUDIED_AT");
       } else if (prop === "P26") {
         addEdge(r.p, r.v, "SPOUSE_OF"); // only between people already in the graph
+      } else if (prop === "P27" && WD.indianStates.includes(r.v!)) {
+        nodes.get(r.p!)!.country = "IN"; // an Indian citizen: may be a start or target
       }
     }
   }
@@ -410,24 +424,55 @@ async function overrides(): Promise<void> {
   console.log(`  overrides: ${added} of ${list.length} edges added (others already on Wikidata)`);
 }
 
-/** Films with the same English name get their year appended, e.g. "Don (1978)". */
-async function disambiguateFilms(): Promise<void> {
-  const byName = new Map<string, Entity[]>();
-  for (const n of nodes.values()) {
-    if (n.kind !== "Film") continue;
-    const l = byName.get(n.name) ?? [];
-    l.push(n);
-    byName.set(n.name, l);
+/**
+ * Every film: its English Wikipedia title (Wikidata's English label is sometimes a translation nobody uses, e.g.
+ * "Sometimes Happiness Sometimes Sadness..." for Kabhi Khushi Kabhie Gham...), its release year (shown only to tell
+ * same-named films apart), and whether it is Indian for the pair pool: made in India (all films here are) AND in an
+ * Indian language, so international co-productions like The Fifth Estate can be passed through but never asked for.
+ */
+async function filmDetails(): Promise<void> {
+  for (const [i, batch] of chunks(idsOfKind("Film"), 300).entries()) {
+    const rows = await sparql(
+      `film details ${i + 1}`,
+      `SELECT ?f ?title (MIN(YEAR(?d)) AS ?year) (MAX(?indianLang) AS ?indian) WHERE {
+         VALUES ?f { ${values(batch)} }
+         OPTIONAL { ?article schema:about ?f; schema:isPartOf <https://en.wikipedia.org/>; schema:name ?title. }
+         OPTIONAL { ?f wdt:P577 ?d. }
+         OPTIONAL { ?f wdt:P364 ?lang. BIND(EXISTS { ?lang wdt:P17 wd:${WD.india} } AS ?indianLang) }
+       } GROUP BY ?f ?title LIMIT 3000`,
+    );
+    for (const r of rows) {
+      const n = nodes.get(r.f!);
+      if (!n) continue;
+      if (r.title) n.name = cleanName(r.title);
+      if (r.year && /^\d{4}$/.test(r.year)) n.year = Number(r.year);
+      // "false" = it lists only non-Indian languages; unset = it lists none (Fighter, Shamshera): made in India, so Indian
+      if (r.indian !== "false") n.country = "IN";
+    }
   }
-  const dupes = [...byName.values()].filter((l) => l.length > 1).flat();
-  if (!dupes.length) return;
-  const rows = await sparql(
-    "film years",
-    `SELECT ?f (MIN(YEAR(?d)) AS ?year) WHERE { VALUES ?f { ${values(dupes.map((d) => d.id))} } ?f wdt:P577 ?d. }
-     GROUP BY ?f LIMIT 2000`,
-  );
-  const year = new Map(rows.map((r) => [r.f!, r.year]));
-  for (const n of dupes) if (year.get(n.id)) n.name = `${n.name} (${year.get(n.id)})`;
+}
+
+/** Other names people search by: SRK, Shahrukh Khan, Bombay, MSD… English and "mul" aliases, a few per node. */
+async function aliases(): Promise<void> {
+  const MAX_ALIASES = 12;
+  for (const [i, batch] of chunks([...nodes.keys()], 400).entries()) {
+    const rows = await sparql(
+      `aliases ${i + 1}`,
+      `SELECT ?x ?a WHERE {
+         VALUES ?x { ${values(batch)} }
+         ?x skos:altLabel ?a. FILTER(LANG(?a) IN ("en", "mul"))
+       } LIMIT 20000`,
+    );
+    for (const r of rows) {
+      const n = nodes.get(r.x!);
+      const a = r.a?.trim();
+      if (!n || !a || a.length > 40) continue;
+      const list = (n.aliases ??= []);
+      const lower = a.toLowerCase();
+      if (lower === n.name.toLowerCase() || list.some((x) => x.toLowerCase() === lower) || list.length >= MAX_ALIASES) continue;
+      list.push(a);
+    }
+  }
 }
 
 // ---------- clean-up ----------
@@ -501,7 +546,8 @@ async function main(): Promise<void> {
   await overrides();
   await stadiumCities();
   await cleanCities(); // after every city is in: drop regions, set countries
-  await disambiguateFilms();
+  await filmDetails();
+  await aliases();
 
   const before = nodes.size;
   const pruned = pruneDeadEnds();

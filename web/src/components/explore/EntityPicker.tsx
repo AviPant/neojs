@@ -120,7 +120,11 @@ export function EntityPicker({ label, value, onChange, placeholder, autoFocus }:
                 className={`flex cursor-pointer items-center justify-between gap-3 px-3 py-2 ${i === active ? "bg-accent-2 text-accent-ink" : ""}`}
               >
                 <span className="min-w-0 truncate font-bold">{h.name}</span>
-                <span className="tag shrink-0">{h.kind}</span>
+                {/* the year tells apart films with the same title (Don 1978, Don 2006) */}
+                <span className="tag shrink-0">
+                  {h.kind}
+                  {h.year ? ` ${h.year}` : ""}
+                </span>
               </li>
             ))
           )}
