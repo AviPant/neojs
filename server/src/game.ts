@@ -96,6 +96,8 @@ export type Phase = "idle" | "round" | "between" | "over";
 
 interface Run {
   path: string[];
+  /** every place stood on, in order: the start, then where each move and each undo landed (length = hops + 1) */
+  walk: string[];
   finishedAt: number | null;
   hints: number;
   /** hops taken: every move and every undo */
@@ -121,6 +123,7 @@ export interface RoundResult {
   round: number;
   shortest: PathResult;
   routes: Record<string, string[]>;
+  walks: Record<string, string[]>;
   scores: Record<string, RoundScore>;
   nodes: Record<string, Entity>;
   links: Record<string, NeighbourRel[]>;
@@ -221,7 +224,7 @@ export class Game {
     this.runs = new Map();
     for (const id of this.roster)
       if (!this.left.has(id))
-        this.runs.set(id, { path: [pair.start.id], finishedAt: null, hints: 0, hops: 0, away: pair.par, heat: null, lastStepAt: null, hinted: false });
+        this.runs.set(id, { path: [pair.start.id], walk: [pair.start.id], finishedAt: null, hints: 0, hops: 0, away: pair.par, heat: null, lastStepAt: null, hinted: false });
     return { ok: true, info: this.info };
   }
 
@@ -258,6 +261,7 @@ export class Game {
   /** After an accepted move or undo: count the hop, measure the new distance, compare it with the old one. */
   private stepped(run: Run, info: RoundInfo, now: number): void {
     const at = run.path[run.path.length - 1]!;
+    run.walk.push(at);
     const away = at === info.pair.target.id ? 0 : this.graph.distance(at, info.pair.target.id);
     run.hops++;
     run.heat = heatOf(run.away, away);
@@ -318,6 +322,7 @@ export class Game {
     if (this.phase !== "round" || !info) return null;
     const scores: Record<string, RoundScore> = {};
     const routes: Record<string, string[]> = {};
+    const walks: Record<string, string[]> = {};
     const nodes: Record<string, Entity> = {};
     const links: Record<string, NeighbourRel[]> = {};
     const keep = (id: string) => {
@@ -334,8 +339,9 @@ export class Game {
 
     for (const [id, run] of this.runs) {
       routes[id] = [...run.path];
-      run.path.forEach(keep);
-      link(run.path);
+      walks[id] = [...run.walk];
+      run.walk.forEach(keep); // the walk holds every stop on the route too
+      link(run.walk);
       scores[id] = scoreRound({
         finished: run.finishedAt !== null,
         hops: run.hops,
@@ -351,7 +357,7 @@ export class Game {
 
     this.scores.push(scores);
     this.phase = this.round >= this.totalRounds ? "over" : "between";
-    return { round: info.round, shortest: info.pair.path, routes, scores, nodes, links };
+    return { round: info.round, shortest: info.pair.path, routes, walks, scores, nodes, links };
   }
 
   // ---------- views ----------

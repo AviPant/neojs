@@ -170,6 +170,13 @@ describe("Game: a round", () => {
     expect(res.scores.b).toMatchObject({ finished: true, hops: par + 2, overPar: -40, speedBonus: 50, total: 110 });
     expect(res.scores.c).toMatchObject({ finished: false, hops: 1, away: par - 1, nearBonus: near(par - 1), total: near(par - 1) });
     expect(res.routes.b).toEqual(ids); // the undone wrong turn isn't in the route
+    // ...but the walk has all of it: out to the wrong place, back, then the route; one stop per hop taken
+    expect(res.walks.b).toEqual([ids[0], wrong, ids[0], ...ids.slice(1)]);
+    expect(res.walks.b!.length).toBe(res.scores.b!.hops + 1);
+    expect(res.walks.a).toEqual(ids);
+    expect(res.nodes[wrong]).toBeDefined();
+    expect(res.links[`${ids[0]}|${wrong}`]?.length).toBeGreaterThan(0);
+    expect(res.links[`${wrong}|${ids[0]}`]?.length).toBeGreaterThan(0); // the undo, read back the other way
     expect(res.shortest.len).toBe(par);
     for (const id of [...res.routes.a!, ...res.routes.b!, ...res.shortest.ids]) expect(res.nodes[id]).toBeDefined();
     expect(g.phase).toBe("between");

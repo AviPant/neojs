@@ -12,6 +12,8 @@ export interface DrawnRoute {
   color: string;
   /** the shortest route: thicker, drawn first, pinned in a straight line */
   shortest?: boolean;
+  /** the whole walk, wrong turns and undos included; its hops that aren't on `ids` are drawn dashed */
+  walk?: string[];
 }
 
 interface GNode {
@@ -31,6 +33,8 @@ interface GLink {
   curve: number;
   /** the DrawnRoute this hop belongs to */
   route: string;
+  /** a wrong turn, or the undo back from one */
+  dash: boolean;
 }
 
 /** Turn any CSS colour (oklch tokens included) into rgb() the canvas surely understands, by painting one pixel. */
@@ -74,6 +78,8 @@ const TOKENS = [
 
 /** "rgb(r, g, b)" (what resolveColors returns) with an alpha */
 const fade = (rgb: string, a: number) => (rgb.startsWith("rgb(") ? `rgba(${rgb.slice(4, -1)}, ${a})` : rgb);
+/** dashes for wrong turns, in graph units (the map is fitted at roughly one unit per pixel) */
+const DASH = [10, 7];
 /** how strongly the routes that aren't highlighted still show */
 const DIM = 0.14;
 
@@ -152,7 +158,8 @@ export function RouteGraph({
         });
         pending = [];
       };
-      for (const id of r.ids) {
+      // place every stop of the walk, wrong turns included (an undo returns to a stop already placed)
+      for (const id of r.walk ?? r.ids) {
         const known = ns.get(id);
         if (known) {
           flush(known);
@@ -165,17 +172,33 @@ export function RouteGraph({
     // each route's hops; a hop several routes share is drawn once per route, curved apart so none hides another
     const seen = new Map<string, number>();
     const links: LinkObject<GNode, GLink>[] = [];
+    const pairOf = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
     for (const r of routes) {
-      for (let i = 1; i < r.ids.length; i++) {
-        const a = r.ids[i - 1]!;
-        const b = r.ids[i]!;
-        if (a === b) continue;
-        const pair = a < b ? `${a}|${b}` : `${b}|${a}`;
+      const hop = (a: string, b: string, dash: boolean) => {
+        const pair = pairOf(a, b);
         const k = seen.get(pair) ?? 0;
         seen.set(pair, k + 1);
         // 0, +0.2, −0.2, +0.4…; the sign follows the drawing direction so "+" is always the same side
         const step = k === 0 ? 0 : Math.ceil(k / 2) * 0.2 * (k % 2 ? 1 : -1);
-        links.push({ source: a, target: b, color: r.color, width: r.shortest ? 6 : 3, curve: a < b ? step : -step, route: r.key });
+        links.push({ source: a, target: b, color: r.color, width: r.shortest ? 6 : dash ? 2 : 3, curve: a < b ? step : -step, route: r.key, dash });
+      };
+      // the route as it ended, solid
+      const kept = new Set<string>();
+      for (let i = 1; i < r.ids.length; i++) {
+        const a = r.ids[i - 1]!;
+        const b = r.ids[i]!;
+        if (a === b || kept.has(pairOf(a, b))) continue;
+        kept.add(pairOf(a, b));
+        hop(a, b, false);
+      }
+      // the rest of the walk, dashed: a wrong turn and the undo back along it are one line
+      const w = r.walk ?? [];
+      for (let i = 1; i < w.length; i++) {
+        const a = w[i - 1]!;
+        const b = w[i]!;
+        if (a === b || kept.has(pairOf(a, b))) continue;
+        kept.add(pairOf(a, b));
+        hop(a, b, true);
       }
     }
     // labels on the same row and the same side must not run into each other
@@ -194,7 +217,7 @@ export function RouteGraph({
   // the stops of the highlighted route (everything else dims)
   const lit = useMemo(() => {
     const r = highlight ? routes.find((x) => x.key === highlight) : undefined;
-    return r ? new Set(r.ids) : null;
+    return r ? new Set([...r.ids, ...(r.walk ?? [])]) : null;
   }, [routes, highlight]);
   const isLit = (id: string) => !lit || lit.has(id);
 
@@ -225,6 +248,7 @@ export function RouteGraph({
           }}
           linkWidth={(l) => (highlight && l.route === highlight ? Math.max(l.width, 5) : l.width)}
           linkCurvature={(l) => l.curve}
+          linkLineDash={(l) => (l.dash ? DASH : null)}
           nodeCanvasObject={(n, ctx, scale) => {
             const x = n.x ?? 0;
             const y = n.y ?? 0;

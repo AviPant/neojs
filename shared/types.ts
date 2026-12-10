@@ -253,9 +253,12 @@ export interface RoundEnd {
   shortest: PathResult;
   /** Cypher used to find the shortest route, shown on the results screen */
   cypher: string;
+  /** each player's route as it ended: undone hops are gone */
   routes: Record<string, string[]>;
+  /** each player's whole walk: every place stood on, wrong turns and undos included (length = hops taken + 1) */
+  walks: Record<string, string[]>;
   scores: Record<string, RoundScore>;
-  /** every entity on any route, so the client can draw them */
+  /** every entity on any route or walk, so the client can draw them */
   nodes: Record<string, Entity>;
   /** how each hop on any route connects, keyed "fromId|toId" in the direction it was taken */
   links: Record<string, NeighbourRel[]>;

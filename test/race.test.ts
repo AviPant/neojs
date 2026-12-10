@@ -140,6 +140,7 @@ describe("a full round with three players", () => {
     expect(end.shortest.ids[0]).toBe(s.start.id);
     expect(end.cypher).toContain("shortestPath");
     expect(end.routes[aliceId!]).toEqual(route); // the undone wrong turn isn't in the route
+    expect(end.walks[aliceId!]!.length).toBe(end.scores[aliceId!]!.hops + 1); // the walk keeps it
     expect(end.routes[bobId!]).toEqual(route);
     expect(end.routes[caraId!]).toEqual(route.slice(0, -1));
     const aliceTotal = 100 - 40 - 20 + speed(aliceUsed);

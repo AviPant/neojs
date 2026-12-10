@@ -19,7 +19,7 @@ const start = (round = 1, endsAt = 100_000): RoundStart => ({
 const you: RoundYou = { at: A, hops: 0, heat: null, path: [A], links: [], neighbours: [], finished: false };
 const end = (round = 1): RoundEnd => ({
   round, totalRounds: 5, shortest: { ids: ["Q1", "Q2"], names: ["Start", "Target"], rels: ["ACTED_IN"], len: 1 },
-  cypher: "MATCH …", routes: {}, scores: {}, nodes: {}, links: {}, nextAt: 60_000, serverNow: 50_000,
+  cypher: "MATCH …", routes: {}, walks: {}, scores: {}, nodes: {}, links: {}, nextAt: 60_000, serverNow: 50_000,
 });
 
 const run = (...actions: Action[]): State => actions.reduce(reducer, initialState);

@@ -26,7 +26,7 @@ export default function Results() {
 
   // players this round, best first (points, then fewer hops); the game total comes from the room
   const rows = Object.entries(end.scores)
-    .map(([id, s]) => ({ who: whoIs(id, room.players, meId), s, route: end.routes[id] ?? [], game: room.players.find((p) => p.id === id)?.score }))
+    .map(([id, s]) => ({ who: whoIs(id, room.players, meId), s, route: end.routes[id] ?? [], walk: end.walks?.[id] ?? end.routes[id] ?? [], game: room.players.find((p) => p.id === id)?.score }))
     .sort((a, b) => b.s.total - a.s.total || Number(b.s.finished) - Number(a.s.finished) || a.s.hops - b.s.hops);
 
   const drawn: DrawnRoute[] = useMemo(
@@ -34,9 +34,9 @@ export default function Results() {
       { key: "shortest", ids, color: "var(--color-accent)", shortest: true },
       // others first, you last, so your line sits on top
       ...rows
-        .filter((r) => r.route.length > 1)
+        .filter((r) => r.walk.length > 1)
         .sort((a, b) => Number(a.who.me) - Number(b.who.me))
-        .map((r) => ({ key: r.who.id, ids: r.route, color: r.who.color })),
+        .map((r) => ({ key: r.who.id, ids: r.route, walk: r.walk, color: r.who.color })),
     ],
     // the routes only change with the round
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -60,6 +60,9 @@ export default function Results() {
         ? `You take round ${end.round}`
         : `${top.who.name} takes round ${end.round}`;
   const watched = !end.scores[meId];
+  // hops taken that aren't on the route as it ended: wrong turns and the undos back (dashed in the graph)
+  const offRoute = (r: { s: { hops: number }; route: string[] }) => Math.max(0, r.s.hops - Math.max(0, r.route.length - 1));
+  const anyOff = rows.some((r) => offRoute(r) > 0);
 
   return (
     <div className="flex min-h-full flex-col">
@@ -115,6 +118,12 @@ export default function Results() {
                   <span aria-hidden="true" className="h-1.5 w-6 bg-accent" />
                   Shortest
                 </li>
+                {anyOff && (
+                  <li className="flex items-center gap-2">
+                    <span aria-hidden="true" className="w-6 border-t-2 border-dashed border-ink-2" />
+                    Wrong turns and undos
+                  </li>
+                )}
                 {drawn.slice(1).map((r) => {
                   const w = rows.find((x) => x.who.id === r.key)!.who;
                   return (
@@ -196,9 +205,14 @@ export default function Results() {
                     <details className="group text-sm">
                       <summary className="link cursor-pointer font-bold">Route</summary>
                       <RouteText ids={route} names={names} link={link} className="mt-2" />
+                      {offRoute({ s, route }) > 0 && (
+                        <p className="mt-1 text-muted">
+                          Plus {offRoute({ s, route })} {offRoute({ s, route }) === 1 ? "hop" : "hops"} on wrong turns and undos, dashed in the graph.
+                        </p>
+                      )}
                     </details>
                   ) : (
-                    <p className="text-sm text-muted">Didn’t leave the start.</p>
+                    <p className="text-sm text-muted">{s.hops > 0 ? `Ended back at the start after ${s.hops} hops.` : "Didn’t leave the start."}</p>
                   )}
                 </li>
               ))}
