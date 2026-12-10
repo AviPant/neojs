@@ -175,10 +175,25 @@ interface ScoreLineProps {
   finished: boolean;
 }
 
+type Compact = { kind: "stop"; stop: Entity; i: number } | { kind: "gap"; count: number };
+/** The route for a phone: start, "+N stops", the stop before where you are, where you are. */
+function compact(stops: Entity[]): Compact[] {
+  const at = (i: number): Compact => ({ kind: "stop", stop: stops[i]!, i });
+  if (stops.length <= 3) return stops.map((_, i) => at(i));
+  return [at(0), { kind: "gap", count: stops.length - 3 }, at(stops.length - 2), at(stops.length - 1)];
+}
+
 /** The signature: your route as a score line. From, each hop with how it connects, to; your hops against par. */
 function ScoreLine({ start, target, par, path, links, hops, finished }: ScoreLineProps) {
   const trail = useRef<HTMLOListElement>(null);
   const stops = path ?? [start];
+  // the chip for stop i: the target lit ember, where you are lit acid, the start outlined acid, the rest quiet
+  const chip = (i: number) => {
+    const here = i === stops.length - 1;
+    if (finished && here) return "border-ink bg-accent text-accent-ink";
+    if (here && path) return "border-accent-2 bg-accent-2 text-accent-ink";
+    return i === 0 ? "border-accent-2" : "border-rule bg-paper-3";
+  };
   // keep the newest hop in view when the route is longer than the band
   useEffect(() => {
     const el = trail.current;
@@ -195,19 +210,34 @@ function ScoreLine({ start, target, par, path, links, hops, finished }: ScoreLin
   return (
     <section aria-label="Your route" className="crt flex flex-wrap items-center gap-x-5 gap-y-2 border-b-2 border-rule bg-paper-2 px-4 py-2 sm:flex-nowrap sm:px-6">
       {/* one line: the route, then (after a bar rule) your hops against par. Full width on phones, figures below. */}
-      <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
+      <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
         <span className="shrink-0 text-xs font-bold text-muted">from</span>
-        <ol ref={trail} className="scroll-thin flex min-w-0 items-center gap-2 overflow-x-auto py-1">
+        {/* phones: the start, how many stops between, and where you are, wrapping instead of scrolling */}
+        <ol className="contents sm:hidden">
+          {compact(stops).map((c, i) =>
+            c.kind === "gap" ? (
+              <li key="gap" className="text-xs font-bold text-ink-2 sm:hidden">
+                +{c.count} {c.count === 1 ? "stop" : "stops"}
+              </li>
+            ) : (
+              <li key={`${c.stop.id}-${c.i}`} className="flex min-w-0 items-center gap-2 py-1 sm:hidden">
+                {c.i > 0 && i > 0 && compact(stops)[i - 1]!.kind !== "gap" && (
+                  <span className="text-xs font-bold text-ink-2">{relsPhrase(links?.[c.i - 1])}</span>
+                )}
+                <span
+                  className={`max-w-[13rem] truncate rounded-card border-2 px-2.5 py-1 text-sm font-black whitespace-nowrap ${chip(c.i)}`}
+                  aria-current={c.i === stops.length - 1 ? "step" : undefined}
+                >
+                  {c.stop.name}
+                </span>
+              </li>
+            ),
+          )}
+        </ol>
+        <ol ref={trail} className="scroll-thin hidden min-w-0 items-center gap-2 overflow-x-auto py-1 sm:flex">
           {stops.map((p, i) => {
             const here = i === stops.length - 1;
-            const atTarget = finished && here;
-            const cls = atTarget
-              ? "border-ink bg-accent text-accent-ink"
-              : here && path
-                ? "border-accent-2 bg-accent-2 text-accent-ink"
-                : i === 0
-                  ? "border-accent-2"
-                  : "border-rule bg-paper-3";
+            const cls = chip(i);
             return (
               <li key={`${p.id}-${i}`} className="flex shrink-0 items-center gap-2">
                 {i > 0 && <span className="text-xs font-bold text-ink-2">{relsPhrase(links?.[i - 1])}</span>}

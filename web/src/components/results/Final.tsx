@@ -91,7 +91,8 @@ export default function Final() {
             </h2>
           </div>
           <div className="scroll-thin relative overflow-x-auto">
-            <table className="w-full min-w-[36rem] text-left text-sm">
+            {/* room for round, pair and par, then about 5rem per player: one or two players fit a phone, more scroll */}
+            <table className="w-full text-left text-sm" style={{ minWidth: `${15 + board.length * 5}rem` }}>
               <thead>
                 <tr className="border-b-2 border-rule text-ink-2">
                   <th scope="col" className="px-4 py-2 font-bold">

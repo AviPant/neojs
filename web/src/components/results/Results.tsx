@@ -102,11 +102,12 @@ export default function Results() {
         </div>
       </section>
 
-      <main className="mx-auto grid w-full max-w-[1440px] flex-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-        <div className="flex min-w-0 flex-col gap-6">
-          <h1 className="display split text-display">{headline}</h1>
+      <main className="mx-auto grid w-full max-w-[1440px] flex-1 grid-cols-[minmax(0,1fr)] gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+        {/* below lg this wrapper dissolves (contents), so "This round" can sit right under the headline */}
+        <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-6">
+          <h1 className="display split order-1 text-display lg:order-none">{headline}</h1>
 
-          <section aria-labelledby="graph-head" className="well flex flex-col">
+          <section aria-labelledby="graph-head" className="well order-3 flex flex-col lg:order-none">
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b-2 border-rule px-4 py-3">
               <h2 id="graph-head" className="text-lg">
                 Every route this round
@@ -144,7 +145,7 @@ export default function Results() {
             </div>
           </section>
 
-          <section aria-labelledby="cypher-head" className="well flex flex-col gap-3 p-4 sm:p-5">
+          <section aria-labelledby="cypher-head" className="well order-4 flex flex-col gap-3 p-4 sm:p-5 lg:order-none">
             <h2 id="cypher-head" className="text-lg">
               How Relate found the shortest route
             </h2>
@@ -168,7 +169,7 @@ export default function Results() {
           </section>
         </div>
 
-        <section aria-labelledby="round-head" className="well flex min-w-0 flex-col self-start">
+        <section aria-labelledby="round-head" className="well order-2 flex min-w-0 flex-col self-start lg:order-none">
           <div className="border-b-2 border-rule px-4 py-3">
             <h2 id="round-head" className="text-lg">
               This round
