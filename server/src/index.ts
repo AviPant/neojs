@@ -137,7 +137,9 @@ export function createServer(opts: ServerOptions = {}): AppServer {
         http.once("error", reject);
         const done = () => {
           const addr = http.address() as AddressInfo;
-          resolveListen({ port: addr.port, url: `http://${host ?? "localhost"}:${addr.port}` });
+          // a wildcard address isn't one you can open: show localhost instead
+          const shown = !host || host === "0.0.0.0" || host === "::" ? "localhost" : host;
+          resolveListen({ port: addr.port, url: `http://${shown}:${addr.port}` });
         };
         if (host) http.listen(port, host, done);
         else http.listen(port, done);
@@ -159,6 +161,8 @@ if (isMain) {
     // no .env file: fine, the game needs no settings
   }
   const port = Number(process.env.PORT) || 3000;
+  // every interface by default: friends on the same Wi-Fi can join, and hosts like Render can route to it
+  const host = process.env.HOST || "0.0.0.0";
   // Testing shortcut (defaults: 5 rounds of 90 s): ROUNDS=2 ROUND_SECONDS=30 npm run dev
   const envInt = (name: string, min: number, max: number) => {
     const v = Number(process.env[name]);
@@ -177,7 +181,7 @@ if (isMain) {
   if (rounds || roundSeconds) console.log(`Testing settings: ${rounds ?? 5} rounds of ${roundSeconds ?? 90} s`);
   const { stats } = server.graph;
   server
-    .listen(port)
+    .listen(port, host)
     .then(({ url }) => {
       console.log(`Graph: opened data/six-degrees.rl read-only in Relate (${stats.nodes} nodes, ${stats.edges} edges, ${stats.ms} ms)`);
       console.log(`Six Degrees Race running at ${url}`);

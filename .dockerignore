@@ -1,0 +1,10 @@
+# never in the image: secrets, local installs and builds, git history, screenshots
+.env
+.env.*
+!.env.example
+**/node_modules
+web/dist
+.git
+.hallmark
+*.log
+scripts/.cache

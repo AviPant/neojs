@@ -1,0 +1,11 @@
+# Render Blueprint: one free web service runs the whole game (web app, REST API and Socket.IO on one port).
+# It builds the Dockerfile: Relate's Linux library needs glibc 2.39+, newer than Render's native Node runtime
+# (Debian 12). The graph is data/six-degrees.rl from the repo, opened read-only; game state lives in memory only.
+services:
+  - type: web
+    name: six-degrees-race
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true

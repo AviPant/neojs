@@ -137,6 +137,9 @@ await conn.queryAsync(cypher, params);          // async version (runs on a work
   `relate info --database data/six-degrees.rl`, `relate query --read-only --mode table -d data/six-degrees.rl "…"`.
   A `.rl` file is locked against writable opens while anyone holds it (exit 5), so always `--read-only`.
   Piped stdin to the bare `relate -d` form prints help; the shell opens only on a real terminal.
+- **Linux needs glibc 2.39+** (checked 11 Dec): `librelate_ffi.so` fails on Debian 12 / `node:22` (glibc 2.36) with
+  `GLIBC_2.39 not found`. Render's native runtimes are Debian 12, so the deploy is a Docker service (`Dockerfile` on
+  `node:22-trixie-slim`, `render.yaml` `runtime: docker`, free plan). Verified: full game in the built image.
 - Don't assume APOC or other plugins. Plain Cypher only.
 
 These all **worked** in the test:
