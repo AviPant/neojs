@@ -5,6 +5,10 @@ real relationships in a graph. The graph checks every hop, tells you after each 
 and at the end of the round shows the shortest route it knew all along. Built on [Relate](https://github.com/relatedb/relate)
 for the Relate by Neo4j Hackathon.
 
+**Play online:** [six-degrees-race.onrender.com](https://six-degrees-race.onrender.com) (no install; share the room
+link with friends). It runs on a free server that sleeps when nobody is playing, so the first visit can take about
+30 to 60 seconds to wake it up. To run it yourself, see [Setup and run](#setup-and-run) below.
+
 ## Use case
 
 "Six degrees" is a game people already play in their heads: how is this actor connected to that cricketer? It is

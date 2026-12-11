@@ -140,6 +140,7 @@ await conn.queryAsync(cypher, params);          // async version (runs on a work
 - **Linux needs glibc 2.39+** (checked 11 Dec): `librelate_ffi.so` fails on Debian 12 / `node:22` (glibc 2.36) with
   `GLIBC_2.39 not found`. Render's native runtimes are Debian 12, so the deploy is a Docker service (`Dockerfile` on
   `node:22-trixie-slim`, `render.yaml` `runtime: docker`, free plan). Verified: full game in the built image.
+  Live (11 Dec): https://six-degrees-race.onrender.com (auto-deploys on push to main; sleeps when idle, ~30-60 s wake).
 - Don't assume APOC or other plugins. Plain Cypher only.
 
 These all **worked** in the test:
